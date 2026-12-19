@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 
+os.environ["SAQRFLOW_SERVEUR_LANGUE"] = "fr"  # phrases de référence, quelle que soit la langue de la machine
+
 ICI = os.path.dirname(os.path.abspath(__file__))
 MOT = "un-mot-de-passe-solide"
 

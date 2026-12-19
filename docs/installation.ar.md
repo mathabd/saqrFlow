@@ -10,7 +10,7 @@
 
 تحتاج إلى Python 3.11 أو أحدث وإلى Git. أما OpenSSH وDocker فاختياريان، للوكلاء المقابلين لهما.
 
-**Linux وmacOS**
+**على Linux وmacOS**
 
 </div>
 
@@ -21,7 +21,7 @@ python3 -m saqrflow
 
 <div dir="rtl">
 
-**Windows**: ثبّت [Python](https://www.python.org/downloads/) و[Git for Windows](https://git-scm.com/download/win). يوفّر Git برنامج bash الذي يستخدمه الوكيل المحلي لتنفيذ الخطوات.
+**على Windows**: ثبّت [Python](https://www.python.org/downloads/) و[Git for Windows](https://git-scm.com/download/win). يوفّر Git برنامج bash الذي يستخدمه الوكيل المحلي لتنفيذ الخطوات.
 
 </div>
 
@@ -34,7 +34,7 @@ py -m saqrflow
 
 يُطوَّر SaqrFlow ويُختبر على Linux. أما macOS وWindows فلم يُجرَّبا إلا قليلًا، ونرحّب بملاحظاتك.
 
-**Docker**
+**باستخدام Docker**
 
 </div>
 
@@ -45,7 +45,7 @@ docker compose exec saqrflow python -m saqrflow first-account admin
 
 <div dir="rtl">
 
-يُنشر المنفذ على `127.0.0.1` فقط، وتُحفظ البيانات في وحدة التخزين `saqrflow-data`. ليرى الوكيل المحلي مشاريعك، اربط مجلدها للقراءة فقط (`~/projects:/projects:ro`) واضبط `SAQRFLOW_PROJETS_ESPACE=/projects`. لا تحتوي الحاوية على Node.js أو Java ونحوهما، فالأفضل استخدام وكلاء SSH منها.
+يُنشر المنفذ على `127.0.0.1` فقط، وتُحفظ البيانات في وحدة التخزين `saqrflow-data`. ليرى الوكيل المحلي مشاريعك، اربط مجلدها للقراءة فقط (<code dir="ltr">~/projects:/projects:ro</code>) واضبط `SAQRFLOW_PROJETS_ESPACE=/projects`. لا تحتوي الحاوية على Node.js أو Java ونحوهما، فالأفضل استخدام وكلاء SSH منها.
 
 **خادم بعيد**: ضعه خلف وكيل HTTPS (proxy)، ولا تعرضه مباشرة على الإنترنت أبدًا. مثال باستخدام [Caddy](https://caddyserver.com):
 
@@ -59,7 +59,7 @@ saqrflow.example.org {
 
 <div dir="rtl">
 
-ثم اضبط `hotes = "saqrflow.example.org"` و`https = true` في الملف `saqrflow.toml`. وخلف الـ proxy يُنشأ الحساب الأول من الطرفية: `python3 -m saqrflow first-account admin`.
+ثم اضبط <code dir="ltr">hotes = "saqrflow.example.org"</code> و`https = true` في الملف `saqrflow.toml`. وخلف الـ proxy يُنشأ الحساب الأول من الطرفية: `python3 -m saqrflow first-account admin`.
 
 ## 2. أول خط أنابيب
 
@@ -99,7 +99,7 @@ saqrflow.example.org {
 
 ## 5. الإعدادات
 
-يعرض الأمر `python3 -m saqrflow config` مجلد البيانات وينشئ ملف `saqrflow.toml` مشروحًا. ولمتغير البيئة `SAQRFLOW_<SECTION>_<KEY>` الأولوية على الملف. أسماء المفاتيح بالفرنسية، وهي لغة الشيفرة:
+يعرض الأمر `python3 -m saqrflow config` مجلد البيانات وينشئ ملف `saqrflow.toml` مشروحًا. ولمتغير البيئة <code dir="ltr">SAQRFLOW_&lt;SECTION&gt;_&lt;KEY&gt;</code> الأولوية على الملف. أسماء المفاتيح بالفرنسية، وهي لغة الشيفرة:
 
 | المفتاح | المعنى | الافتراضي |
 |---|---|---|
@@ -111,11 +111,11 @@ saqrflow.example.org {
 | `pipelines.delai_etape_min` | مهلة الخطوة بالدقائق | `60` |
 | `pipelines.executions_gardees` | عمليات التنفيذ المحفوظة لكل مشروع | `50` |
 | `pipelines.local_pour_tous` | السماح للأعضاء بالوكيل المحلي | `false` |
-| `integrations.docker`، `.github`، `.notifications` | `auto` أو `yes` أو `no` | `auto` |
+| `integrations.docker`، <code dir="ltr">.github</code>، <code dir="ltr">.notifications</code> | `auto` أو `yes` أو `no` | `auto` |
 
 يختار كل شخص لغة الصفحة من شاشة تسجيل الدخول أو من قائمة الملف الشخصي.
 
-مجلد البيانات، أو `SAQRFLOW_DONNEES`: ‏`~/.local/share/saqrflow` (Linux)، ‏`~/Library/Application Support/SaqrFlow` (macOS)، ‏`%APPDATA%\SaqrFlow` (Windows).
+مجلد البيانات، أو `SAQRFLOW_DONNEES`: ‏<code dir="ltr">~/.local/share/saqrflow</code> (Linux)، ‏<code dir="ltr">~/Library/Application Support/SaqrFlow</code> (macOS)، ‏<code dir="ltr">%APPDATA%\SaqrFlow</code> (Windows).
 
 ## 6. العناية به
 

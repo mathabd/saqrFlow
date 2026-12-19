@@ -23,6 +23,7 @@ from saqrflow import agents as ag  # noqa: E402
 from saqrflow import api, automatique, base, config, decouverte, demarrage, diagnostic, journaux, modeles, moteur, resultats, suivi_github  # noqa: E402
 
 os.environ["SAQRFLOW_INTEGRATIONS_NOTIFICATIONS"] = "non"  # les essais ne dérangent pas le bureau
+os.environ["SAQRFLOW_SERVEUR_LANGUE"] = "fr"  # phrases de référence, quelle que soit la langue de la machine
 MOT = "un-mot-de-passe-solide"
 
 
