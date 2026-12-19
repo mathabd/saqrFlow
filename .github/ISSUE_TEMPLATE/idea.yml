@@ -1,0 +1,7 @@
+name: Idea
+description: Suggest an improvement (English, Français, العربية)
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: {label: What would you like to do?, description: "Describe the need first, then the solution you imagine."}
+    validations: {required: true}

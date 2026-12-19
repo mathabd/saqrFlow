@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SaqrFlow</title>
+<link rel="icon" href="faucon/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="faucon/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="faucon/apple-touch-icon.png" sizes="180x180">
+<link rel="manifest" href="faucon/manifest.webmanifest">
+<meta name="theme-color" content="#2563c9">
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="ouvrir-menu" class="icone" type="button" aria-label="Menu" aria-controls="cote" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
+  <a class="marque" href="#"><span id="humeur"><img src="faucon/logo-128.webp" alt="" width="36" height="36"></span><span>SaqrFlow</span></a>
+  <nav id="chemin" aria-label="Fil d’Ariane"></nav>
+  <button class="cherche" type="button" data-a="g-chercher" aria-keyshortcuts="Control+K" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.500 10.500 14 14"/></svg><span>Rechercher ou aller à…</span><kbd>Ctrl K</kbd></button>
+  <div id="sante" role="status"></div>
+  <a class="aide-lien" id="aide-lien" href="#aide" aria-label="Aide" title="Aide">?</a>
+  <div id="moi"></div>
+</header>
+<div id="cadre">
+  <aside id="cote">
+    <nav id="menu" aria-label="Menu"></nav>
+    <section><h2>File d’attente <span id="n-file"></span></h2><div id="file"></div></section>
+    <section><h2>Exécuteurs</h2><div id="executeurs"></div></section>
+  </aside>
+  <div id="voile" hidden></div>
+  <main id="page" tabindex="-1"></main>
+</div>
+<div id="avis" popover="manual" role="region" aria-label="Messages" aria-live="polite"></div>
+<div id="bulle" role="tooltip" popover="manual" hidden></div>
+<script src="erreurs.js"></script>
+<script src="app.js"></script>
+<script src="messages.js"></script>
+<script src="fantaisie.js"></script>
+<script src="clair.js"></script>
+<script src="voliere.js"></script>
+<script src="docker.js"></script>
+<script src="journal.js"></script>
+<script src="gestion.js"></script>
+</body>
+</html>

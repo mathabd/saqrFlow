@@ -1,0 +1,15 @@
+# docker compose up -d --build   then   docker compose exec saqrflow python -m saqrflow first-account admin
+services:
+  saqrflow:
+    build: .
+    image: saqrflow:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8790:8790"   # this machine only; for the network, go through an HTTPS proxy (docs/installation.md)
+    volumes:
+      - saqrflow-data:/data
+    # environment:
+    #   SAQRFLOW_SERVEUR_HOTES: saqrflow.example.org   # name used behind the proxy
+    #   SAQRFLOW_SERVEUR_HTTPS: "true"
+volumes:
+  saqrflow-data:
