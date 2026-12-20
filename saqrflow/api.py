@@ -421,7 +421,8 @@ class App:
         pl = self.pipelines.pipeline(p["id"])
         if frais or not a["verifie"] or time.time() - a["verifie"] > 3600 or a["type"] == "docker":
             try:
-                a = self.pipelines.verifier_agent(u, a["id"], pl.get("image", "")) if u["role"] != "lecteur" else ag.resume(a)
+                images = [s["image"] for s in pl["etapes"] if s["actif"] and s.get("image")]
+                a = self.pipelines.verifier_agent(u, a["id"], pl.get("image", "") or next(iter(images), "")) if u["role"] != "lecteur" else ag.resume(a)
             except RuntimeError as x:
                 return {"agent": a["nom"], "joignable": False, "erreur": str(x), "manquants": []}
         else:
@@ -430,5 +431,17 @@ class App:
         requis = dict(pl["outils"])
         if any("git" in s["commande"] for s in pl["etapes"]):
             requis.setdefault("git", "")
-        return {"agent": a["nom"], "type": a["type"], "joignable": True, "presents": presents, "requis": requis, "manquants": ag.comparer(requis, presents),
+        manquants = ag.comparer(requis, presents)
+        if a["type"] == "docker" and u["role"] != "lecteur":
+            for img in dict.fromkeys(s["image"] for s in pl["etapes"] if s["actif"] and s.get("image")):
+                if not manquants:
+                    break
+                try:  # l'outil peut être dans l'image de l'étape qui s'en sert
+                    trouves = ag.sonder({"type": "docker"}, img)
+                except RuntimeError as x:
+                    return {"agent": a["nom"], "joignable": False, "erreur": str(x), "manquants": []}
+                encore = {m["outil"] for m in ag.comparer({m["outil"]: m["demande"] for m in manquants}, trouves)}
+                presents = {**presents, **{m["outil"]: trouves[m["outil"]] for m in manquants if m["outil"] not in encore}}
+                manquants = [m for m in manquants if m["outil"] in encore]
+        return {"agent": a["nom"], "type": a["type"], "joignable": True, "presents": presents, "requis": requis, "manquants": manquants,
                 "verifie": a.get("verifie")}

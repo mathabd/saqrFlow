@@ -724,7 +724,10 @@ class Pipelines:
                     ecrire(f"Révision {revision[:12] or 'inconnue'}\n")
                     if pl["fichier"] and not choix["rejoue"]:
                         self._comparer_fichier(p, pl, src, branche, ecrire)
-                    session = ag.Session(agent, src, f"{p['cle']}-{i}", pl.get("image", ""))
+                    images = [s["image"] for s in pl["etapes"] if s.get("image") and s["id"] in par_id]
+                    if images and agent["type"] != "docker":
+                        ecrire("Images Docker des étapes ignorées : cet agent n'est pas de type Docker\n")
+                    session = ag.Session(agent, src, f"{p['cle']}-{i}", pl.get("image", ""), images=images)
                     session.preparer(ecrire)
                     session.marquer()
                     env = {**e["variables"], **choix["variables"], **secrets, "SAQRFLOW_ENV": e["nom"], "SAQRFLOW_CIBLE": e["cible"], "SAQRFLOW_REVISION": revision,
@@ -923,7 +926,7 @@ class Pipelines:
         return code
 
     def _etape(self, session, s, env, ecrire, arret, delai):
-        argv, entree, environ, cwd = session.commande(s["commande"], s["dossier"], env)
+        argv, entree, environ, cwd = session.commande(s["commande"], s["dossier"], env, s.get("image", ""))
         try:
             proc = subprocess.Popen(argv, cwd=cwd, env=environ, stdin=subprocess.PIPE if entree else subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1,

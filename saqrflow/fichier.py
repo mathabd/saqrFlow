@@ -13,7 +13,7 @@ import tomllib
 NOM = ".saqrflow.toml"
 TAILLE_MAX = 200_000
 CLES = {"artefacts", "image", "outils", "etapes"}
-CLES_ETAPE = ("type", "nom", "commande", "dossier", "environnements", "actif", "parallele", "approbation", "facultative", "toujours", "essais", "delai_min",
+CLES_ETAPE = ("type", "nom", "commande", "dossier", "image", "environnements", "actif", "parallele", "approbation", "facultative", "toujours", "essais", "delai_min",
               "branches", "declencheurs", "niveau", "rapports", "preuves", "tests_exiges", "couverture", "couverture_min")
 BOOLEENS, ENTIERS = {"actif", "parallele", "approbation", "facultative", "toujours", "tests_exiges"}, {"essais", "delai_min", "couverture_min"}
 LISTES = {"environnements", "branches", "declencheurs"}

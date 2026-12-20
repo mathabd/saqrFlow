@@ -9,14 +9,14 @@ import os
 import re
 import tomllib
 
-from . import bilans, couverture, resultats
+from . import agents, bilans, couverture, resultats
 
 FOURNIS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "outils")
 # Clé -> type attendu, section par section. Une clé inconnue est une faute de frappe : elle est refusée.
 SECTIONS = {
     "": {"nom": str, "niveau": str, "modeles": list, "remplace": list, "actif": bool, "note": str},
     "detection": {"fichiers": list, "dependances": list, "textes": dict},
-    "execution": {"programmes": list, "commande": str},
+    "execution": {"programmes": list, "commande": str, "image": str},
     "rapports": {"tests": str, "preuves": str, "exiges": bool, "couverture": str},
 }
 LIBELLES = {"unitaires": "Tests unitaires", "integration": "Tests d'intégration", "fonctionnels": "Tests fonctionnels", "e2e": "Tests de bout en bout"}
@@ -60,6 +60,8 @@ def lire(texte, ident):
         raise ValueError("« nom » et « commande » sont obligatoires.")
     if g.get("niveau") not in bilans.NIVEAUX:
         raise ValueError("« niveau » attend unitaires, integration, fonctionnels ou e2e.")
+    if o["execution"].get("image") and not agents.IMAGE.match(o["execution"]["image"]):
+        raise ValueError("Image Docker invalide.")
     chemins = [*o["detection"].get("fichiers", []), *o["detection"].get("textes", {})]
     if any(os.path.isabs(c) or ".." in re.split(r"[/\\]", c) or "**" in c for c in chemins):
         raise ValueError("[detection] attend des chemins relatifs, sans « .. » ni « ** ».")
@@ -151,13 +153,13 @@ def detecter(d, modele, outils):
         pris |= {n for n in tests for p in o["execution"].get("programmes", []) if p in scripts[n]}
         if not raison and (not appels or o["remplace"]):
             continue
-        base = {"nom": o["nom"], "note": o["note"], "actif": o["actif"], "commande": o["execution"]["commande"], "rapports": o["rapports"]["tests"], "preuves": o["rapports"]["preuves"], "exiges": o["rapports"].get("exiges", False), "couverture": o["rapports"]["couverture"]}
+        base = {"nom": o["nom"], "note": o["note"], "actif": o["actif"], "commande": o["execution"]["commande"], "image": o["execution"].get("image", ""), "rapports": o["rapports"]["tests"], "preuves": o["rapports"]["preuves"], "exiges": o["rapports"].get("exiges", False), "couverture": o["rapports"]["couverture"]}
         for script, niveau, arguments in appels or [("", "", "")]:
             x = {**base, "id": f"{o['id']}:{script}" if script else o["id"], "niveau": niveau or o["niveau"], "raison": f"script {script}" if script else raison, "arguments": arguments or ""}
             if arguments is None:  # script composé : le jouer tel quel, sans promettre de rapport
                 x.update(commande="{run} " + script, rapports="", exiges=False, couverture="")
             r.append(x)
-    r += [{"id": f"script:{n}", "nom": n, "niveau": v, "raison": f"script {n}", "note": "", "actif": True, "commande": "{run} " + n, "arguments": "", "rapports": "", "preuves": "", "exiges": False, "couverture": ""}
+    r += [{"id": f"script:{n}", "nom": n, "niveau": v, "raison": f"script {n}", "note": "", "actif": True, "commande": "{run} " + n, "arguments": "", "rapports": "", "preuves": "", "exiges": False, "couverture": "", "image": ""}
           for n, v in tests.items() if n not in pris]
     return sorted(r, key=lambda x: rang(x["niveau"]))
 
@@ -178,6 +180,8 @@ def etape(t, contexte, preuves=False):
         e["niveau"] = t["niveau"]
     if t["rapports"]:
         e["rapports"] = t["rapports"]
+    if t["image"]:
+        e["image"] = t["image"]
     if t["couverture"]:
         e["couverture"] = t["couverture"]
     if t["exiges"]:

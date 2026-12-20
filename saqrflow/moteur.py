@@ -6,7 +6,7 @@ import re
 import tempfile
 import threading
 
-from . import bilans, couverture, resultats
+from . import agents, bilans, couverture, resultats
 
 MAX_ESSAIS, MAX_DELAI, MAX_VAGUE = 5, 1440, 6
 PAUSE_ESSAI = 5  # secondes avant un nouvel essai : le temps qu'un réseau ou un service revienne
@@ -39,6 +39,11 @@ def options(e, rang):
         chemins = resultats.motifs(e.get(cle), f"{ou}, {nom}", extension)
         if chemins:
             o[cle] = chemins
+    image = str(e.get("image") or "").strip()
+    if image:
+        if not agents.IMAGE.match(image):
+            raise ValueError(f"{ou} : image Docker invalide.")
+        o["image"] = image
     if o.get("couverture_min") and not o.get("couverture"):
         raise ValueError(f"{ou} : une couverture minimale demande le chemin du rapport de couverture.")
     o.update(_conditions(e, ou))
