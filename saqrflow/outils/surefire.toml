@@ -1,0 +1,9 @@
+nom = "JUnit"
+niveau = "unitaires"
+modeles = ["maven"]
+
+[detection]
+fichiers = ["src/test", "*/src/test", "*/*/src/test"]
+
+[execution]
+commande = "{maven} -B test"

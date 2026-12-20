@@ -1,0 +1,13 @@
+nom = "Behave"
+niveau = "fonctionnels"
+modeles = ["python-pip"]
+
+[detection]
+fichiers = ["features/steps/*.py"]
+
+[execution]
+commande = "{activer}python -m pip install -q behave && python -m behave --junit --junit-directory reports/behave"
+
+[rapports]
+tests = "reports/behave/*.xml"
+exiges = true

@@ -9,6 +9,8 @@ import os
 import re
 import tomllib
 
+from . import cadres
+
 TYPES = {"compiler": "Compilation", "tester": "Tests", "analyser": "Analyse", "empaqueter": "Packaging", "deployer": "Déploiement", "autre": "Autre"}
 DEPLOIEMENT = 'echo "Déploiement de $SAQRFLOW_REVISION vers $SAQRFLOW_CIBLE ($SAQRFLOW_ENV) : remplace cette commande par la tienne."'
 
@@ -57,21 +59,35 @@ def android(d):
         _e("deployer", "Publier", DEPLOIEMENT, False)]}
 
 
-def node(d):
+def paquet(d):
     try:
         p = json.loads(lire(d, "package.json") or "{}")
     except ValueError:
-        p = {}
-    s, gestion = p.get("scripts") or {}, p.get("packageManager", "")
+        return {}
+    return p if isinstance(p, dict) else {}
+
+
+def gestionnaire(d):
+    """(installer, jouer un script, jouer un programme du projet) selon npm, pnpm ou yarn."""
+    gestion = str(paquet(d).get("packageManager", ""))
     if existe(d, "pnpm-lock.yaml") or gestion.startswith("pnpm"):
-        pm = "npx --yes pnpm"
-        inst = f"{pm} install --frozen-lockfile"
-    elif existe(d, "yarn.lock") or gestion.startswith("yarn"):
-        pm = "npx --yes yarn"
-        inst = f"{pm} install"
-    else:
-        pm, inst = "npm", "npm ci" if existe(d, "package-lock.json") else "npm install"
-    run = f"{pm} run"
+        return "npx --yes pnpm install --frozen-lockfile", "npx --yes pnpm run", "npx --yes pnpm exec"
+    if existe(d, "yarn.lock") or gestion.startswith("yarn"):
+        return "npx --yes yarn install", "npx --yes yarn run", "npx --yes yarn run"
+    return "npm ci" if existe(d, "package-lock.json") else "npm install", "npm run", "npx"
+
+
+def contexte(d):
+    """Ce que les commandes des outils de tests peuvent contenir entre accolades."""
+    _, run, lanceur = gestionnaire(d)
+    return {"maven": "./mvnw" if existe(d, "mvnw") else "mvn", "gradle": "./gradlew" if existe(d, "gradlew") else "gradle", "run": run, "lanceur": lanceur,
+            "activer": f"{{ {ACTIVER}; }} && ", "verrou": " --locked" if existe(d, "Cargo.lock") else ""}
+
+
+def node(d):
+    p = paquet(d)
+    s = p.get("scripts") or {}
+    inst, run, _ = gestionnaire(d)
     test = s.get("test", "")
     etapes = [_e("compiler", "Dépendances", inst)]
     if "build" in s:
@@ -178,9 +194,9 @@ def version_node(d):
             return m[1]
     try:
         e = json.loads(lire(d, "package.json") or "{}").get("engines", {}).get("node", "")
-    except ValueError:
+    except (ValueError, AttributeError):  # illisible, ou pas un objet
         e = ""
-    m = re.search(r"(\d+)", e or "")
+    m = re.search(r"(\d+)", str(e))
     return m[1] if m else None
 
 
@@ -226,20 +242,40 @@ def reconnaitre(d):
     return r
 
 
-def detecter(racine, profondeur=2):
-    """Composants du dépôt : [{dossier, modele, raison}] ; les sous-dossiers servent pour les projets mixtes."""
-    composants = [{"dossier": "", "modele": m, "raison": x} for m, x in reconnaitre(racine)]
-    if any(c["modele"] != "docker" for c in composants):
-        return composants
+FAMILLES = {"maven": "java", "gradle": "java", "android": "java", "python-pip": "python", "python-poetry": "python"}
+
+
+def composants_de(d, dossier, outils):
+    """Composants de ce seul dossier, avec leurs tests. Un outil sans modèle (PHPUnit…) donne une partie personnalisée."""
+    r = [{"dossier": dossier, "modele": m, "raison": x, "tests": cadres.detecter(d, m, outils)} for m, x in reconnaitre(d)]
+    libres = cadres.detecter(d, "personnalise", outils)
+    return r + ([{"dossier": dossier, "modele": "personnalise", "raison": libres[0]["raison"], "tests": libres}] if libres else [])
+
+
+def _complete(c, d, familles):
+    """Un sous-dossier ajoute-t-il quelque chose à une racine déjà reconnue ? Un module du même outil est déjà construit avec elle."""
+    m = c["modele"]
+    if m in ("docker", "statique") or FAMILLES.get(m, m) in familles:
+        return False
+    return bool(c["tests"]) or m in ("maven", "gradle", "android", "rust") or (m == "node" and "build" in (paquet(d).get("scripts") or {}))
+
+
+def detecter(racine, profondeur=2, outils=None):
+    """Composants du dépôt : [{dossier, modele, raison, tests}] ; les sous-dossiers servent pour les projets mixtes."""
+    outils = cadres.charger()[0] if outils is None else outils
+    composants = composants_de(racine, "", outils)
+    familles = {FAMILLES.get(c["modele"], c["modele"]) for c in composants} - {"docker"}
     for base, dossiers, _ in os.walk(racine):
         rel = os.path.relpath(base, racine)
         niveau = 0 if rel == "." else rel.count(os.sep) + 1
         dossiers[:] = sorted(x for x in dossiers if x not in IGNORES and not x.startswith("."))
         if niveau == 0:
             continue
-        trouve = reconnaitre(base)
+        trouve = composants_de(base, rel.replace(os.sep, "/"), outils)
+        if familles:
+            trouve = [c for c in trouve if _complete(c, base, familles)]
         if trouve:
-            composants += [{"dossier": rel.replace(os.sep, "/"), "modele": m, "raison": f"{x} dans {rel}"} for m, x in trouve]
+            composants += trouve
             dossiers[:] = []
         if niveau >= profondeur:
             dossiers[:] = []
@@ -248,15 +284,29 @@ def detecter(racine, profondeur=2):
     return composants
 
 
-def construire(racine, composants):
-    """Pipeline à partir des composants choisis (détectés ou corrigés par l'utilisateur)."""
+def _tests(c, d, outils):
+    """Étapes de tests d'un composant, ou None si rien n'est reconnu : celles du modèle servent alors."""
+    reconnus = cadres.detecter(d, c["modele"], outils)
+    if not reconnus:
+        return None
+    choisis = {t["id"] if isinstance(t, dict) else t for t in (reconnus if c.get("tests") is None else c["tests"])}
+    return [cadres.etape(t, contexte(d), t["id"] in c.get("preuves", ())) for t in reconnus if t["id"] in choisis]
+
+
+def construire(racine, composants, connus=None):
+    """Pipeline à partir des composants choisis (détectés ou corrigés par l'utilisateur). « tests » d'un composant : identifiants gardés, tous s'il est absent."""
+    connus = cadres.charger()[0] if connus is None else connus
     etapes, outils, artefacts = [], {}, []
     for c in composants:
         if c["modele"] not in MODELES:
             raise ValueError(f"Modèle inconnu : {c['modele']}")
         dossier = c.get("dossier", "").strip("/")
         d = os.path.join(racine, dossier) if racine and dossier else racine or ""
-        m = MODELES[c["modele"]][2](d if d and os.path.isdir(d) else "/nonexistent")
+        d = d if d and os.path.isdir(d) else "/nonexistent"
+        m = MODELES[c["modele"]][2](d)
+        tests = _tests(c, d, connus)
+        if tests is not None:
+            m["etapes"] = [e for e in m["etapes"] if e["type"] not in ("tester", "autre")] + tests
         prefixe = f"{dossier} : " if dossier else ""
         for e in m["etapes"]:
             etapes.append({**e, "nom": prefixe + e["nom"], "dossier": dossier, "environnements": []})
@@ -266,7 +316,8 @@ def construire(racine, composants):
     for i, e in enumerate(etapes):
         e["id"] = f"e{i + 1}"
     ordre = list(TYPES)
-    etapes.sort(key=lambda e: (ordre.index(e["type"]), int(e["id"][1:])))
+    # Les tests rapides d'abord : un échec se voit plus tôt.
+    etapes.sort(key=lambda e: (ordre.index(e["type"]), cadres.rang(e.get("niveau")), int(e["id"][1:])))
     return {"etapes": etapes, "outils": outils, "artefacts": " ".join(artefacts), "image": MODELES[composants[0]["modele"]][2]("/nonexistent")["image"] if composants else ""}
 
 

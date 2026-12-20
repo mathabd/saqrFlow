@@ -142,9 +142,10 @@ class Etapes(commun.Executions):
         for nom in sorted(os.listdir(racine)):
             if nom.startswith("pipeline-fichier") or nom.startswith("pipeline-file"):
                 with open(os.path.join(racine, nom), encoding="utf-8") as f:
-                    for bloc in f.read().split("```toml\n")[1:]:
-                        self.app.pipelines._verifier(fichier.lire(bloc.split("```")[0]))
-                        n += 1
+                    for bloc in [b.split("```")[0] for b in f.read().split("```toml\n")[1:]]:
+                        if "[[etapes]]" in bloc:  # les autres décrivent un outil : voir test_cadres
+                            self.app.pipelines._verifier(fichier.lire(bloc))
+                            n += 1
         self.assertGreater(n, 2)
 
 

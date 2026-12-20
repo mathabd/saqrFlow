@@ -1,0 +1,14 @@
+nom = "Gradle"
+niveau = "integration"
+modeles = ["gradle"]
+note = "Ces tests ont parfois besoin de Docker sur l'agent (Testcontainers)."
+
+[detection.textes]
+"build.gradle*" = '\bintegrationTest\b'
+"*/build.gradle*" = '\bintegrationTest\b'
+
+[execution]
+commande = "{gradle} --no-daemon integrationTest"
+
+[rapports]
+tests = "**/build/test-results/**/*.xml"

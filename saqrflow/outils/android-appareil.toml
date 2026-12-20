@@ -1,0 +1,15 @@
+nom = "Espresso"
+niveau = "e2e"
+modeles = ["android"]
+actif = false
+note = "Demande un téléphone ou un émulateur branché à l'agent : l'étape est proposée inactive."
+
+[detection]
+fichiers = ["src/androidTest", "*/src/androidTest", "*/*/src/androidTest"]
+
+[execution]
+commande = "{gradle} --no-daemon connectedDebugAndroidTest"
+
+[rapports]
+tests = "**/build/outputs/androidTest-results/**/*.xml"
+exiges = true

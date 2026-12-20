@@ -67,6 +67,56 @@ approbation = true
 
 لديك خط أنابيب في SaqrFlow؟ زر **نسخ** أو **تنزيل** في لسان خط الأنابيب يكتب الملف لك. احفظه باسم `.saqrflow.toml`.
 
+## دع SaqrFlow يتعرف على الاختبارات
+
+في لسان **خط الأنابيب**، عند اكتشاف التقنيات، يقرأ SaqrFlow ملفات المشروع ومجلداته الفرعية ويعرض الاختبارات التي تعرّف عليها. حدّد ما تريد الاحتفاظ به ثم اقترح خط الأنابيب. لا يُنفَّذ شيء، ولا يتغير خط أنابيب معتمد ما لم تقترح آخر جديدًا.
+
+| المستوى | الأدوات المعروفة |
+|---|---|
+| وحدات | JUnit (Maven وGradle وAndroid) وpytest وVitest وJest و`node --test` وCargo |
+| تكامل | Failsafe ومهمة Gradle المسماة `integrationTest` |
+| وظيفية | Behave وRobot Framework |
+| من البداية إلى النهاية | Playwright وCypress وEspresso (تُقترح غير مفعّلة لأنها تحتاج إلى جهاز) |
+
+تُحتسب أيضًا سكربتات `package.json`: يعطي كل من `test:unit` و`test:integration` و`test:e2e` خطوة في المستوى المناسب. ولا يكتب `cargo test` تقريرًا، فيقرأ SaqrFlow نتائجه من السجل دون المدد.
+
+## إضافة أداة اختبار
+
+توصف الأداة في ملف دون المساس بشيفرة SaqrFlow. مثال لأداة PHPUnit:
+
+</div>
+
+```toml
+nom = "PHPUnit"
+niveau = "unitaires"
+
+[detection]
+fichiers = ["phpunit.xml", "phpunit.xml.dist"]
+
+[execution]
+commande = "composer install --no-interaction && vendor/bin/phpunit --log-junit reports/phpunit.xml"
+
+[rapports]
+tests = "reports/phpunit.xml"
+exiges = true
+```
+
+<div dir="rtl">
+
+احفظه باسم `phpunit.toml` في المجلد الفرعي `outils` من مجلد البيانات (يعرض الأمر `python3 -m saqrflow config` مساره). يُستخدم ابتداءً من الاكتشاف التالي دون إعادة تشغيل. والملف الذي يحمل اسم أداة مدمجة يحل محلها. وإذا كان في الملف خطأ فإنه يظهر عند الاكتشاف.
+
+| المفتاح | الدور |
+|---|---|
+| `nom` و`niveau` | إلزاميان: الاسم والمستوى، بالمستويات نفسها أعلاه |
+| `modeles` | التقنيات المعنية (`maven` و`node` و`python-pip`…)؛ ومن دونه أي تقنية بلا قالب |
+| `actif` | `false` يقترح الخطوة غير مفعّلة |
+| `note` | نصيحة تظهر بجوار الأداة |
+| `[detection]` | `fichiers` (ملفات) أو `dependances` (من `package.json`) أو `[detection.textes]` (ملف = تعبير نمطي)؛ يكفي واحد منها |
+| `[execution]` | `commande`، إلزامي |
+| `[rapports]` | `tests` (ملفات JUnit) و`preuves` (الأدلة) و`exiges` (اشتراط نجاح الاختبارات) |
+
+توجد الأدوات المدمجة في `saqrflow/outils` ويمكن اتخاذها أمثلة. تقترح هذه الملفات أوامر للتنفيذ: يجب ألا يستطيع الكتابة في هذا المجلد إلا من يدير الجهاز.
+
 ## كل المفاتيح
 
 ### في أعلى الملف

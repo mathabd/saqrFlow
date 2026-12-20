@@ -1,0 +1,9 @@
+nom = "Cargo"
+niveau = "unitaires"
+modeles = ["rust"]
+
+[detection]
+fichiers = ["Cargo.toml"]
+
+[execution]
+commande = "cargo test{verrou}"

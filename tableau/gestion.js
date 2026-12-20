@@ -609,20 +609,35 @@ Object.assign(A, {
   'g-detecter': async () => {
     poser('#g-detection', '<div class="carte vide">Lecture du dépôt…</div>');
     const r = await tenter(() => sf(`projets/${R.a}/detecter`)); if (!r) return poser('#g-detection', '');
-    page.cat = r.catalogue; page.comp = r.composants.length ? r.composants : [{modele:'personnalise', dossier:'', raison:'aucune technologie reconnue'}];
+    page.cat = r.catalogue; page.err_t = r.erreurs; page.comp = r.composants.length ? r.composants : [{modele:'personnalise', dossier:'', raison:'aucune technologie reconnue'}];
     dessinerDetection();
   },
-  'g-ajouter-comp': () => { page.comp.push({modele:'personnalise', dossier:'', raison:'ajouté à la main'}); dessinerDetection(); },
-  'g-retirer-comp': b => { page.comp.splice(+b.dataset.v, 1); dessinerDetection(); },
+  'g-ajouter-comp': () => { retenirDetection(); page.comp.push({modele:'personnalise', dossier:'', raison:'ajouté à la main'}); dessinerDetection(); },
+  'g-retirer-comp': b => { retenirDetection(); page.comp.splice(+b.dataset.v, 1); dessinerDetection(); },
 });
+// Les tests reconnus dans une partie : on garde, on écarte, et on choisit si un échec conserve ses captures.
+const testsDetectes = (c, i) => !c.tests?.length ? '' : `<fieldset class="tests-d"><legend>Tests reconnus${c.dossier ? ` dans ${h(c.dossier)}` : ''}</legend>${c.tests.map(t => `<div><label class="case"><input type="checkbox" name="t${i}" value="${h(t.id)}"${t.garde === false ? '' : ' checked'}><span><b>${h(t.nom)}</b>${NIVEAUX_T[t.niveau] ? ` · ${NIVEAUX_T[t.niveau]}` : ''}<span class="aide">${h(t.raison)}${t.actif ? '' : ' · proposée inactive'}</span>${t.note ? `<span class="aide">${h(t.note)}</span>` : ''}</span></label>
+  ${t.preuves ? `<label class="case"><input type="checkbox" name="p${i}" value="${h(t.id)}"${t.garde_p ? ' checked' : ''}><span>Garder les captures et traces d’un échec<span class="aide">Les secrets n’y sont pas masqués.</span></span></label>` : ''}</div>`).join('')}</fieldset>`;
+const cochesT = (f, nom) => $$(`input[name="${nom}"]`, f).filter(x => x.checked).map(x => x.value);
+function retenirDetection() { // avant de redessiner : ce qui a été choisi reste choisi
+  const f = $('[data-f=g-proposer]'); if (!f) return;
+  page.comp.forEach((c, i) => {
+    const m = $(`[name=modele${i}]`, f).value, d = $(`[name=dossier${i}]`, f).value.trim(), g = cochesT(f, 't' + i), p = cochesT(f, 'p' + i);
+    c.tests?.forEach(t => { t.garde = g.includes(t.id); t.garde_p = p.includes(t.id); });
+    if (m !== c.modele || d !== c.dossier) Object.assign(c, {modele: m, dossier: d, tests: null, raison: 'choisi à la main'}); // autre outil ou autre dossier : ses tests seront cherchés au moment de proposer
+  });
+}
 function dessinerDetection() {
   poser('#g-detection', `<form class="carte formulaire" data-f="g-proposer"><h2>Stack détectée</h2><p class="doux">Corrige le modèle ou le dossier de chaque partie si besoin. Les projets mixtes (backend et frontend…) ont une ligne par partie.</p>
     ${page.comp.map((c, i) => `<div class="cote comp"><label class="large">Modèle<select name="modele${i}">${opts(page.cat.map(x => [x.id, x.nom]), c.modele)}</select></label><label>Dossier<input name="dossier${i}" value="${h(c.dossier)}" placeholder="racine"></label>
-      <span class="doux petit">${h(c.raison || '')}</span><button type="button" class="act" data-a="g-retirer-comp" data-v="${i}">Retirer</button></div>`).join('')}
+      <span class="doux petit">${h(c.raison || '')}</span><button type="button" class="act" data-a="g-retirer-comp" data-v="${i}">Retirer</button></div>${testsDetectes(c, i)}`).join('')}
+    ${page.err_t?.length ? `<div class="bandeau att tests-err"><b>Outils de tests ignorés</b>${page.err_t.map(x => x.split(' : ')).map(([f, ...m]) => `<div class="petit"><code>${h(f)}</code> <span>${h(m.join(' : '))}</span></div>`).join('')}</div>` : ''}
     <div class="boutons"><button type="button" class="act" data-a="g-ajouter-comp">Ajouter une partie</button><button class="act fort">Proposer ce pipeline</button></div></form>`);
 }
+document.addEventListener('change', e => { if (/^(modele|dossier)\d/.test(e.target.name) && e.target.closest('[data-f=g-proposer]')) { retenirDetection(); dessinerDetection(); } });
 F['g-proposer'] = async (f, d) => {
-  const composants = page.comp.map((_, i) => ({modele: d['modele' + i], dossier: d['dossier' + i] || ''}));
+  retenirDetection();
+  const composants = page.comp.map(c => ({modele: c.modele, dossier: c.dossier, ...(c.tests ? {tests: c.tests.filter(t => t.garde).map(t => t.id), preuves: c.tests.filter(t => t.garde_p).map(t => t.id)} : {})}));
   if (await tenter(() => envoyer(`projets/${R.a}/pipeline/proposer`, {composants}), 'Pipeline proposé : relis-le puis valide-le.')) await recharger();
 };
 F['g-pipeline'] = async (f, d) => {

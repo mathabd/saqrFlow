@@ -1,0 +1,16 @@
+nom = "pytest"
+niveau = "unitaires"
+modeles = ["python-poetry"]
+
+[detection]
+fichiers = ["conftest.py", "*/conftest.py", "pytest.ini", "test_*.py", "tests/test_*.py", "tests/*/test_*.py"]
+
+[detection.textes]
+"pyproject.toml" = '\bpytest\b'
+
+[execution]
+commande = "poetry run pytest -q --junitxml=reports/pytest.xml"
+
+[rapports]
+tests = "reports/pytest.xml"
+exiges = true

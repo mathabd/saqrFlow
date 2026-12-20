@@ -1,0 +1,11 @@
+nom = "Node.js"
+niveau = "unitaires"
+modeles = ["node"]
+
+[execution]
+programmes = ["node --test"]
+commande = "mkdir -p reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reports/node.xml {script}"
+
+[rapports]
+tests = "reports/node.xml"
+exiges = true

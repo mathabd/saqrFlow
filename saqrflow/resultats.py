@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 DOSSIERS = ("surefire-reports", "failsafe-reports", "test-results", "test-reports")
 FICHIERS, OCTETS, TOTAL, LISTE = 3000, 5_000_000, 50_000_000, 50  # rapports lus, taille de chacun, de tous, échecs résumés
 SANS_INTERET = {".git", "node_modules", ".venv", "venv"}
+CARGO_TEST = re.compile(r"\bcargo\s+(?:\+\S+\s+)?test\b")
 MOTIF = re.compile(r"[\w.*?@+=/-]{1,200}")
 
 
@@ -124,6 +125,12 @@ def cas(octets, masquer=lambda t: t):
         message = masquer((rate.get("message") or (rate.text or "").strip().split("\n")[0]).strip())[:400] if rate is not None else ""
         r.append((nom, "echec" if rate is not None else "ignore" if t.find("skipped") is not None else "reussi", duree if math.isfinite(duree) and duree > 0 else 0.0, message))
     return r
+
+
+def cas_cargo(lignes, masquer=lambda t: t):
+    """Tests affichés par « cargo test », qui n'écrit pas de rapport : ni durée ni message, ils sont dans le journal."""
+    r = [re.match(r"test (.+?) \.\.\. (ok|FAILED|ignored)\b", x) for x in lignes]
+    return [(masquer(m[1])[:300], {"ok": "reussi", "FAILED": "echec"}.get(m[2], "ignore"), 0.0, "") for m in r if m]
 
 
 def resumer(tests):

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import unittest
 
-from saqrflow import langue
+from saqrflow import cadres, langue
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ACCENT = re.compile(r"[àâçèéêëîïôùûœÀÉÊ’«]")
@@ -65,6 +65,13 @@ class Catalogues(unittest.TestCase):
                 if ACCENT.search(s) and not IGNORES.search(s) and s not in self.c["en"] and langue.tr(s.replace("{}", "7"), "en") == s.replace("{}", "7"):
                     oubliees.add(f"{os.path.basename(f)} : {s}")
         self.assertEqual(sorted(oubliees), [])
+
+    def test_conseils_des_outils_de_tests_traduits(self):
+        notes = {norme(o["note"]) for o in cadres.charger(None)[0] if o["note"]}
+        self.assertTrue(notes)
+        self.assertEqual(notes - set(self.c["en"]), set())
+        for nom in cadres.LIBELLES.values():
+            self.assertIn(norme(nom) + " ({})", self.c["en"])
 
     def test_phrases_de_la_page_traduites(self):
         oubliees = set()

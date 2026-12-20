@@ -1,0 +1,12 @@
+nom = "Gradle"
+niveau = "unitaires"
+modeles = ["gradle"]
+
+[detection]
+fichiers = ["src/test", "*/src/test", "*/*/src/test"]
+
+[execution]
+commande = "{gradle} --no-daemon test"
+
+[rapports]
+tests = "**/build/test-results/**/*.xml"

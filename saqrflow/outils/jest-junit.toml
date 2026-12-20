@@ -1,0 +1,15 @@
+nom = "Jest"
+niveau = "unitaires"
+modeles = ["node"]
+remplace = ["jest"]
+
+[detection]
+dependances = ["jest-junit"]
+
+[execution]
+programmes = ["jest"]
+commande = "JEST_JUNIT_OUTPUT_DIR=reports JEST_JUNIT_OUTPUT_NAME=jest.xml {lanceur} jest --ci --reporters=default --reporters=jest-junit {script}"
+
+[rapports]
+tests = "reports/jest.xml"
+exiges = true

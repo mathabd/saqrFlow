@@ -62,6 +62,52 @@ approbation = true
 
 Already have a pipeline in SaqrFlow? In the Pipeline tab, **Copy** or **Download** writes the file for you. Save it as `.saqrflow.toml`.
 
+## Let SaqrFlow recognise the tests
+
+In the **Pipeline** tab, **Detect the stack**: SaqrFlow reads the project's files, subfolders included, and lists the tests it recognises. Tick the ones to keep, then **Suggest this pipeline**. Nothing is run, and an approved pipeline does not change until you suggest a new one.
+
+| Level | Recognised tools |
+|---|---|
+| Unit | JUnit (Maven, Gradle, Android), pytest, Vitest, Jest, `node --test`, Cargo |
+| Integration | Failsafe, the Gradle task `integrationTest` |
+| Functional | Behave, Robot Framework |
+| End to end | Playwright, Cypress, Espresso (suggested inactive: it needs a device) |
+
+Scripts of `package.json` count too: `test:unit`, `test:integration`, `test:e2e`… each give a step at the right level. `cargo test` writes no report: SaqrFlow reads its results from the log instead, without durations.
+
+## Add a test tool
+
+A tool is described in a file, without touching SaqrFlow's code. Example for PHPUnit:
+
+```toml
+nom = "PHPUnit"
+niveau = "unitaires"
+
+[detection]
+fichiers = ["phpunit.xml", "phpunit.xml.dist"]
+
+[execution]
+commande = "composer install --no-interaction && vendor/bin/phpunit --log-junit reports/phpunit.xml"
+
+[rapports]
+tests = "reports/phpunit.xml"
+exiges = true
+```
+
+Save it as `phpunit.toml` in the `outils` subfolder of the data folder (`python3 -m saqrflow config` gives its path). It is used from the next detection, without a restart. A file with the name of a built-in tool replaces it. A mistake in the file is shown when you run the detection.
+
+| Key | Role |
+|---|---|
+| `nom`, `niveau` | required: name and level, with the same levels as above |
+| `modeles` | technologies concerned (`maven`, `node`, `python-pip`…); without it, any technology that has no template |
+| `actif` | `false` suggests the step as inactive |
+| `note` | advice shown next to the tool |
+| `[detection]` | `fichiers` (files), `dependances` (from `package.json`) or `[detection.textes]` (file = regular expression); one is enough |
+| `[execution]` | `commande`, required |
+| `[rapports]` | `tests` (JUnit files), `preuves` (evidence), `exiges` (require passing tests) |
+
+The built-in tools are in `saqrflow/outils` and can serve as examples. These files suggest commands to run: only the person who administers the machine should be able to write in this folder.
+
 ## Every key
 
 ### At the top of the file
