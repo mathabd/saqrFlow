@@ -113,9 +113,45 @@ exiges = true
 | `note` | نصيحة تظهر بجوار الأداة |
 | `[detection]` | `fichiers` (ملفات) أو `dependances` (من `package.json`) أو `[detection.textes]` (ملف = تعبير نمطي)؛ يكفي واحد منها |
 | `[execution]` | `commande`، إلزامي |
-| `[rapports]` | `tests` (ملفات JUnit) و`preuves` (الأدلة) و`exiges` (اشتراط نجاح الاختبارات) |
+| `[rapports]` | `tests` (ملفات JUnit) و`preuves` (الأدلة) و`exiges` (اشتراط نجاح الاختبارات) و`couverture` (التغطية) |
 
 توجد الأدوات المدمجة في `saqrflow/outils` ويمكن اتخاذها أمثلة. تقترح هذه الملفات أوامر للتنفيذ: يجب ألا يستطيع الكتابة في هذا المجلد إلا من يدير الجهاز.
+
+## التغطية والشروط: مثال
+
+</div>
+
+```toml
+[[etapes]]
+type = "tester"
+nom = "Tests and coverage"
+niveau = "unitaires"
+commande = "python -m pytest --junitxml=reports/pytest.xml --cov=. --cov-report=xml:reports/coverage.xml"
+rapports = "reports/pytest.xml"
+tests_exiges = true
+couverture = "reports/coverage.xml"
+couverture_min = 80
+
+[[etapes]]
+type = "deployer"
+nom = "Deploy"
+commande = "./deployer.sh"
+branches = ["main", "release/*"]
+declencheurs = ["manuel", "commit"]
+```
+
+<div dir="rtl">
+
+تفشل الخطوة الأولى إذا قلّت الأسطر المغطاة عن 80% أو غاب تقرير التغطية. ولا تُنفَّذ الثانية إلا على `main` وفروع `release/…`، ولا تُنفَّذ أبدًا عند تشغيل مجدول.
+
+| الأداة | `commande` | `couverture` |
+|---|---|---|
+| pytest (pytest-cov) | `python -m pytest --cov=. --cov-report=xml:reports/coverage.xml` | `reports/coverage.xml` |
+| Vitest (@vitest/coverage-v8) | `npx vitest run --coverage --coverage.reporter=lcov` | `coverage/lcov.info` |
+| Node.js | `mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info` | `coverage/lcov.info` |
+| Maven (JaCoCo) | `mvn -B test jacoco:report` | `**/target/site/jacoco/jacoco.xml` |
+
+في Maven يجب أن يكون المشروع قد أعدّ `jacoco-maven-plugin` مع الهدف `prepare-agent`. الصيغ المقروءة: LCOV وCobertura وJaCoCo (XML)، بحد أقصى 20 ميغابايت لكل تقرير. تُحسب النسبة بالأسطر وتُقرَّب إلى الأدنى. وعند وجود عدة تقارير تُجمع أسطرها: حدّد تقريرًا لكل وحدة، لا تقريرين للشيفرة نفسها.
 
 ## كل المفاتيح
 
@@ -138,6 +174,8 @@ exiges = true
 | `dossier` | مسار نسبي | مكان تنفيذ الأمر؛ الجذر افتراضيًا |
 | `actif` | `false` | يُبقي الخطوة دون تنفيذها |
 | `environnements` | `["staging", "production"]` | لا تُنفَّذ إلا على هذه البيئات |
+| `branches` | `["main", "release/*"]` | لا تُنفَّذ إلا على هذه الفروع؛ يتوقف `*` عند `/` ويتجاوزها `**` |
+| `declencheurs` | `["manuel", "commit", "planifie"]` | لا تُنفَّذ إلا لهذه المشغّلات: عند الطلب، إيداع جديد، مجدول؛ كلها افتراضيًا |
 | `parallele` | `true` | بالتزامن مع الخطوة السابقة |
 | `approbation` | `true` | تنتظر موافقة أحد المسؤولين |
 | `facultative` | `true` | يُبلَّغ عن إخفاقها دون إيقاف خط الأنابيب |
@@ -152,6 +190,8 @@ exiges = true
 | `niveau` | `unitaires` (وحدات)، `integration` (تكامل)، `fonctionnels` (وظيفية)، `e2e` (من البداية إلى النهاية) | يفصل بين النتائج؛ فقط مع `type = "tester"` |
 | `rapports` | `"reports/*.xml"` | ملفات JUnit المطلوب قراءتها، انطلاقًا من `dossier`. من دونه يبحث SaqrFlow عن الأسماء المعتادة (`TEST-*.xml` و`*junit*.xml` والمجلدات `surefire-reports` و`failsafe-reports` و`test-results` و`test-reports`) |
 | `tests_exiges` | `true` | تخفق الخطوة إذا أخفق اختبار **أو لم يُنفَّذ أي اختبار**، حتى لو انتهى الأمر بنجاح |
+| `couverture` | `"coverage/lcov.info"` | تقرير تغطية LCOV (`.info`) أو Cobertura أو JaCoCo (`.xml`)، انطلاقًا من `dossier` |
+| `couverture_min` | 1 إلى 100 | تخفق الخطوة تحت هذه النسبة من الأسطر المغطاة أو دون تقرير؛ يتطلب `couverture` |
 | `preuves` | `"test-results/**"` | ملفات تُحفظ إذا أخفقت الخطوة: لقطات شاشة وآثار ومقاطع فيديو |
 
 في `rapports` و`preuves` افصل بين المسارات بمسافات. الرمز `*` يحل محل جزء من الاسم، و`**` يعبر المجلدات.
@@ -162,9 +202,10 @@ exiges = true
 |---|---|
 | التوقف إذا أخفق الأمر | لا شيء، فهذا هو السلوك العادي |
 | التوقف أيضًا إذا أخفق اختبار بصمت أو لم يُنفَّذ أي اختبار | `tests_exiges = true` |
+| الإيقاف إذا كانت التغطية منخفضة جدًا | `couverture` و`couverture_min = 80` |
 | الإبلاغ عن الإخفاق والمتابعة | `facultative = true` |
 
-لا يعيد `essais` المحاولة إلا إذا أخفق الأمر نفسه، لا إذا رفض `tests_exiges` النتيجة.
+لا يعيد `essais` المحاولة إلا إذا أخفق الأمر نفسه، لا إذا رفض `tests_exiges` أو `couverture_min` النتيجة.
 
 ## أوامر جاهزة للنسخ
 
@@ -246,7 +287,7 @@ toujours = true
 ## ما الذي يُحفظ
 
 - السجلات وقائمة الاختبارات والملفات الناتجة والأدلة: لآخر عمليات التنفيذ في المشروع (50، الإعداد `pipelines.executions_gardees`).
-- عدد الاختبارات والإخفاقات لكل خطوة: سنة واحدة (الإعداد `pipelines.tests_jours`).
+- عدد الاختبارات والإخفاقات ونسبة التغطية لكل خطوة: سنة واحدة (الإعداد `pipelines.tests_jours`).
 - الأدلة: 200 ملف و100 ميغابايت على الأكثر لكل خطوة. الأسرار فيها **غير** محجوبة، لذلك لا يفتحها إلا مساهمو المشروع.
 
 ## حل المشكلات
@@ -255,6 +296,8 @@ toujours = true
 |---|---|
 | مفتاح غير معروف | خطأ في الكتابة، أو إصدار SaqrFlow أقدم من هذا المفتاح |
 | «لم يُنفَّذ أي اختبار» | لم تكتب الأداة تقريرًا، أو يشير `rapports` إلى مكان خاطئ. يبدأ المسار من `dossier` |
+| «لا توجد خطوة للتنفيذ…» | يستبعد `branches` أو `declencheurs` كل الخطوات في هذا التشغيل |
+| «لم يُعثر على أي تغطية» | لم تكتب الأداة تقريرًا في هذا المكان، أو أنه غير مقروء أو كبير جدًا |
 | «ليس مسارًا نسبيًا لملف .xml» | لا تُقرأ إلا تقارير JUnit بصيغة `.xml` |
 | لا أدلة محفوظة مع Playwright | يُنشأ `test-results` بجوار `package.json`، وليس دائمًا بجوار ملف إعداداته |
 | لم يتغير خط الأنابيب بعد الـ commit | النسخة الجديدة تنتظر المراجعة في لسان خط الأنابيب |

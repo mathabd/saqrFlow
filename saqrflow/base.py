@@ -125,6 +125,10 @@ MIGRATIONS = [
         total INTEGER NOT NULL, reussis INTEGER NOT NULL, echecs INTEGER NOT NULL, ignores INTEGER NOT NULL, duree REAL NOT NULL);
     CREATE INDEX bilans_tests_projet ON bilans_tests(projet, execution);
     """,
+    # 10 : part des lignes couvertes par les tests d'une étape, en pourcentage (vide : non mesurée)
+    """
+    ALTER TABLE bilans_tests ADD COLUMN couverture INTEGER;
+    """,
 ]
 # Écritures qui changent ce que les pages montrent. Ni « agents » ni « sessions » : lire une page les modifie, elle se relirait sans fin.
 VISIBLES = re.compile(r"\s*(?:INSERT INTO|UPDATE|DELETE FROM)\s+(?:projets|membres|taches|pipelines|environnements|executions|locaux)\b")

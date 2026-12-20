@@ -14,8 +14,9 @@ NOM = ".saqrflow.toml"
 TAILLE_MAX = 200_000
 CLES = {"artefacts", "image", "outils", "etapes"}
 CLES_ETAPE = ("type", "nom", "commande", "dossier", "environnements", "actif", "parallele", "approbation", "facultative", "toujours", "essais", "delai_min",
-              "niveau", "rapports", "preuves", "tests_exiges")
-BOOLEENS, ENTIERS = {"actif", "parallele", "approbation", "facultative", "toujours", "tests_exiges"}, {"essais", "delai_min"}
+              "branches", "declencheurs", "niveau", "rapports", "preuves", "tests_exiges", "couverture", "couverture_min")
+BOOLEENS, ENTIERS = {"actif", "parallele", "approbation", "facultative", "toujours", "tests_exiges"}, {"essais", "delai_min", "couverture_min"}
+LISTES = {"environnements", "branches", "declencheurs"}
 ENTETE = "# Pipeline de ce projet, lu par SaqrFlow. Après une modification, un responsable la relit et la valide."
 
 
@@ -69,7 +70,7 @@ def _verifier_etape(n, e):
     for k, v in e.items():
         if k not in CLES_ETAPE:
             raise ValueError(f"{NOM}, étape {n} : « {k} » n'est pas une clé connue.")
-        attendu = bool if k in BOOLEENS else int if k in ENTIERS else list if k == "environnements" else str
+        attendu = bool if k in BOOLEENS else int if k in ENTIERS else list if k in LISTES else str
         if type(v) is not attendu or (attendu is list and not all(isinstance(x, str) for x in v)):
             raise ValueError(f"{NOM}, étape {n} : « {k} » attend {({bool: 'true ou false', int: 'un nombre entier', list: 'une liste de noms', str: 'un texte'})[attendu]}.")
 

@@ -6,11 +6,13 @@ import re
 import tempfile
 import threading
 
-from . import bilans, resultats
+from . import bilans, couverture, resultats
 
 MAX_ESSAIS, MAX_DELAI, MAX_VAGUE = 5, 1440, 6
 PAUSE_ESSAI = 5  # secondes avant un nouvel essai : le temps qu'un réseau ou un service revienne
 ACCORD_HEURES = 12  # sans réponse passé ce délai, l'exécution est annulée
+DECLENCHEURS = ("manuel", "commit", "planifie")  # dans l'ordre de la colonne « auto » des exécutions
+MOTIF_BRANCHE = re.compile(r"[\w*][\w.*/+@#-]{0,199}")
 BRANCHE = re.compile(r"[\w][\w./+@#-]{0,199}")
 
 
@@ -18,7 +20,7 @@ def options(e, rang):
     """Options d'une étape saisie, sans celles qui gardent leur valeur par défaut. ValueError si elles se contredisent."""
     ou = f"Étape {rang + 1}"
     o = {k: True for k in ("parallele", "facultative", "toujours", "approbation", "tests_exiges") if e.get(k)}
-    for cle, maxi, nom in (("essais", MAX_ESSAIS, "nombre d'essais"), ("delai_min", MAX_DELAI, "délai en minutes")):
+    for cle, maxi, nom in (("essais", MAX_ESSAIS, "nombre d'essais"), ("delai_min", MAX_DELAI, "délai en minutes"), ("couverture_min", 100, "couverture minimale en pourcentage")):
         brut = str(e.get(cle) or "").strip()
         if not brut:
             continue
@@ -33,10 +35,13 @@ def options(e, rang):
         if e.get("type") != "tester":
             raise ValueError(f"{ou} : le niveau ne concerne qu'une étape de type Tests.")
         o["niveau"] = niveau
-    for cle, nom, extension in (("rapports", "rapports de tests", ".xml"), ("preuves", "preuves", "")):
+    for cle, nom, extension in (("rapports", "rapports de tests", ".xml"), ("preuves", "preuves", ""), ("couverture", "couverture", couverture.EXTENSIONS)):
         chemins = resultats.motifs(e.get(cle), f"{ou}, {nom}", extension)
         if chemins:
             o[cle] = chemins
+    if o.get("couverture_min") and not o.get("couverture"):
+        raise ValueError(f"{ou} : une couverture minimale demande le chemin du rapport de couverture.")
+    o.update(_conditions(e, ou))
     if o.get("parallele") and rang == 0:
         raise ValueError(f"{ou} : la première étape n'a pas de précédente avec laquelle se jouer.")
     if o.get("approbation") and o.get("parallele"):
@@ -44,6 +49,27 @@ def options(e, rang):
     if o.get("approbation") and o.get("toujours"):
         raise ValueError(f"{ou} : une étape jouée même après un échec ne peut pas attendre un accord. Choisis l'un ou l'autre.")
     return o
+
+
+def _conditions(e, ou):
+    """Branches et déclencheurs d'une étape ; rien si elle se joue toujours."""
+    branches, declencheurs = ([str(x).strip() for x in e.get(k) or []] for k in ("branches", "declencheurs"))
+    for b in branches:
+        if not MOTIF_BRANCHE.fullmatch(b):
+            raise ValueError(f"{ou} : nom de branche invalide : {b[:80]}")
+    if len(branches) > 10:
+        raise ValueError(f"{ou} : 10 branches au plus.")
+    if set(declencheurs) - set(DECLENCHEURS):
+        raise ValueError(f"{ou} : déclencheurs attendus : manuel, commit ou planifie.")
+    gardes = [d for d in DECLENCHEURS if d in declencheurs]
+    return {**({"branches": branches} if branches else {}), **({"declencheurs": gardes} if gardes and len(gardes) < len(DECLENCHEURS) else {})}
+
+
+def concernee(e, environnement, auto, nom_branche=None):
+    """Cette étape se joue-t-elle ici ? Sans branche, seuls l'environnement et le déclencheur comptent."""
+    return (e["actif"] and (not e["environnements"] or environnement in e["environnements"])
+            and (not e.get("declencheurs") or DECLENCHEURS[int(auto)] in e["declencheurs"])
+            and (nom_branche is None or not e.get("branches") or any(re.fullmatch(resultats.expression(m), nom_branche) for m in e["branches"])))
 
 
 def vagues(etapes):

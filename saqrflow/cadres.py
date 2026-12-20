@@ -9,7 +9,7 @@ import os
 import re
 import tomllib
 
-from . import bilans, resultats
+from . import bilans, couverture, resultats
 
 FOURNIS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "outils")
 # Clé -> type attendu, section par section. Une clé inconnue est une faute de frappe : elle est refusée.
@@ -17,7 +17,7 @@ SECTIONS = {
     "": {"nom": str, "niveau": str, "modeles": list, "remplace": list, "actif": bool, "note": str},
     "detection": {"fichiers": list, "dependances": list, "textes": dict},
     "execution": {"programmes": list, "commande": str},
-    "rapports": {"tests": str, "preuves": str, "exiges": bool},
+    "rapports": {"tests": str, "preuves": str, "exiges": bool, "couverture": str},
 }
 LIBELLES = {"unitaires": "Tests unitaires", "integration": "Tests d'intégration", "fonctionnels": "Tests fonctionnels", "e2e": "Tests de bout en bout"}
 TAILLE = 300_000
@@ -70,7 +70,7 @@ def lire(texte, ident):
             re.compile(x)
         except re.error as e:
             raise ValueError(f"expression invalide : {e}") from None
-    for k, extension in (("tests", ".xml"), ("preuves", "")):
+    for k, extension in (("tests", ".xml"), ("preuves", ""), ("couverture", couverture.EXTENSIONS)):
         o["rapports"][k] = resultats.motifs(o["rapports"].get(k), f"« {k} »", extension)
     return {**o, "modeles": [], "remplace": [], "actif": True, "note": "", **g}
 
@@ -151,13 +151,13 @@ def detecter(d, modele, outils):
         pris |= {n for n in tests for p in o["execution"].get("programmes", []) if p in scripts[n]}
         if not raison and (not appels or o["remplace"]):
             continue
-        base = {"nom": o["nom"], "note": o["note"], "actif": o["actif"], "commande": o["execution"]["commande"], "rapports": o["rapports"]["tests"], "preuves": o["rapports"]["preuves"], "exiges": o["rapports"].get("exiges", False)}
+        base = {"nom": o["nom"], "note": o["note"], "actif": o["actif"], "commande": o["execution"]["commande"], "rapports": o["rapports"]["tests"], "preuves": o["rapports"]["preuves"], "exiges": o["rapports"].get("exiges", False), "couverture": o["rapports"]["couverture"]}
         for script, niveau, arguments in appels or [("", "", "")]:
             x = {**base, "id": f"{o['id']}:{script}" if script else o["id"], "niveau": niveau or o["niveau"], "raison": f"script {script}" if script else raison, "arguments": arguments or ""}
             if arguments is None:  # script composé : le jouer tel quel, sans promettre de rapport
-                x.update(commande="{run} " + script, rapports="", exiges=False)
+                x.update(commande="{run} " + script, rapports="", exiges=False, couverture="")
             r.append(x)
-    r += [{"id": f"script:{n}", "nom": n, "niveau": v, "raison": f"script {n}", "note": "", "actif": True, "commande": "{run} " + n, "arguments": "", "rapports": "", "preuves": "", "exiges": False}
+    r += [{"id": f"script:{n}", "nom": n, "niveau": v, "raison": f"script {n}", "note": "", "actif": True, "commande": "{run} " + n, "arguments": "", "rapports": "", "preuves": "", "exiges": False, "couverture": ""}
           for n, v in tests.items() if n not in pris]
     return sorted(r, key=lambda x: rang(x["niveau"]))
 
@@ -178,6 +178,8 @@ def etape(t, contexte, preuves=False):
         e["niveau"] = t["niveau"]
     if t["rapports"]:
         e["rapports"] = t["rapports"]
+    if t["couverture"]:
+        e["couverture"] = t["couverture"]
     if t["exiges"]:
         e["tests_exiges"] = True
     if preuves and t["preuves"]:

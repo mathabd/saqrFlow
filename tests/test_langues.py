@@ -92,8 +92,10 @@ class Moteurs(unittest.TestCase):
            ("25 tâche(s) ouverte(s)", "25 open tasks", "25 مهمة مفتوحة"), ("2 projets", "2 projects", "مشروعان"),
            ("Aucun compte « ana ».", "No account “ana”.", "لا يوجد حساب «ana»."), ("Enregistrer", "Save", "حفظ"),
            ("Étape « E2E » : 2 test(s) en échec", "Step “E2E”: 2 failed tests", "الخطوة «E2E»: اختباران أخفقا"),
+           ("Étape « E2E » : 79 % de lignes couvertes, 80 % exigés", "Step “E2E”: 79% of lines covered, 80% required", "الخطوة «E2E»: 79% من الأسطر مغطاة، والمطلوب 80%"),
            ("Étape « E2E » : aucun test joué", "Step “E2E”: no test was run", "الخطوة «E2E»: لم يُنفَّذ أي اختبار")]
-    LIGNES = ("« E2E » exige des tests réussis : 2 test(s) en échec", "Preuves de « E2E » : 1 fichier(s) gardé(s). Les secrets n'y sont pas masqués")
+    LIGNES = ("« E2E » exige des tests réussis : 2 test(s) en échec", "Preuves de « E2E » : 1 fichier(s) gardé(s). Les secrets n'y sont pas masqués",
+              "Couverture de « E2E » : 79 % (79 lignes sur 100)", "« E2E » exige une couverture suffisante : 79 % de lignes couvertes, 80 % exigés", "Étapes non jouées pour cette branche ou ce déclencheur : Déployer")
 
     def test_console(self):
         for fr, en, ar in self.CAS:
@@ -117,7 +119,7 @@ for (const l of ['fr','en','ar']) {
         for i, (ligne, sens, saqr) in enumerate(zip(map(json.loads, r.stdout.splitlines()), ("ltr", "ltr", "rtl"), ("Résultat : réussi", "Result: succeeded", "النتيجة: نجح"), strict=True)):
             self.assertEqual(ligne["t"], [x[i] for x in self.CAS])
             self.assertEqual((ligne["dir"], ligne["saqr"]), (sens, saqr))
-            self.assertEqual(ligne["lignes"], [i > 0] * 2)  # écrites par SaqrFlow : traduites dans le journal
+            self.assertEqual(ligne["lignes"], [i > 0] * len(self.LIGNES))  # écrites par SaqrFlow : traduites dans le journal
             self.assertEqual(ligne["outil"], "Erreur dans mon programme : rien")  # ligne d'un programme, pas de SaqrFlow
 
 

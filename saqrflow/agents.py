@@ -181,14 +181,14 @@ class Session:
                 # BusyBox (images Alpine) compare les dates à la seconde : un rapport écrit dans la même seconde passerait pour ancien.
                 self._distante(f"touch {self.marque}; if find --help 2>&1 | grep -qi busybox; then sleep 1; fi")
 
-    def rapports(self, exprs=()):
-        """([(chemin, contenu, date)] des rapports de tests de cette exécution, sont-ils tous là) ; rien si l'agent ne répond plus."""
+    def rapports(self, exprs=(), couverture=False):
+        """([(chemin, contenu, date)] des rapports de tests, ou de couverture, de cette exécution, sont-ils tous là) ; rien si l'agent ne répond plus."""
         try:
             if self.a["type"] == "local":
-                l = list(resultats.locaux(self.source, os.stat(self.marque).st_mtime_ns, exprs))
+                l = list(resultats.locaux(self.source, os.stat(self.marque).st_mtime_ns, exprs, couverture))
                 return l, len(l) < resultats.FICHIERS and sum(len(o) for _, o, _ in l) < resultats.TOTAL
-            brut = self._distante(resultats.commande_archive(self.marque, exprs)).stdout
-            l = list(resultats.archive(brut))
+            brut = self._distante(resultats.commande_archive(self.marque, exprs, couverture)).stdout
+            l = list(resultats.archive(brut, resultats.OCTETS_COUVERTURE if couverture else resultats.OCTETS))
             return l, len(l) < resultats.FICHIERS and len(brut) < resultats.TOTAL
         except (OSError, subprocess.SubprocessError):
             return [], True
