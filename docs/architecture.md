@@ -32,6 +32,7 @@ flowchart LR
 | `saqrflow/comptes.py` | accounts, sessions, roles, activity log |
 | `saqrflow/projets.py` | projects, members, tasks, alerts |
 | `saqrflow/decouverte.py`, `modeles.py`, `importer.py` | finding projects, recognising the stack, templates |
+| `saqrflow/cadres.py`, `saqrflow/outils/*.toml` | test tools it recognises: one description file per tool, no code |
 | `saqrflow/agents.py` | local, SSH and Docker agents |
 | `saqrflow/pipelines.py`, `moteur.py` | pipelines, environments, secrets, queue, parallel steps, approvals |
 | `saqrflow/fichier.py` | the `.saqrflow.toml` file of a repository |

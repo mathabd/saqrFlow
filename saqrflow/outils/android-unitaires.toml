@@ -1,0 +1,12 @@
+nom = "JUnit Android"
+niveau = "unitaires"
+modeles = ["android"]
+
+[detection]
+fichiers = ["src/test", "*/src/test", "*/*/src/test"]
+
+[execution]
+commande = "{gradle} --no-daemon testDebugUnitTest"
+
+[rapports]
+tests = "**/build/test-results/**/*.xml"

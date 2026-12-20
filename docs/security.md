@@ -25,6 +25,8 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 **Evidence of a failure.** Screenshots and traces are kept only if a step asks for it, within limits of number and size. Secrets cannot be masked in them: only the project's contributors can download them.
 
+**Added test tools.** Read from the data folder only, never from a project. They are descriptions, with no code loaded by SaqrFlow; their command is suggested, then approved by an owner.
+
 **Web page.** Strict content security policy, no external script, font or image. Actions need a header that another site cannot add, and unexpected host names are refused (DNS rebinding).
 
 **Detection.** Reads files tracked by Git and runs nothing. `.env` files are not read.

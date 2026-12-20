@@ -20,7 +20,7 @@ import threading
 import time
 
 from . import agents as ag
-from . import bilans, decouverte, diagnostic, fichier, modeles, moteur, resultats
+from . import bilans, cadres, decouverte, diagnostic, fichier, modeles, moteur, resultats
 from .comptes import Refus, exiger_projet, exiger_role
 
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -183,19 +183,35 @@ class Pipelines:
         p = self.p.par_cle(cle)
         exiger_projet(self.b, u, p["id"], "observateur")
         with self._copie(p, p["branche"], None) as (src, _rev):
-            comp = modeles.detecter(src)
-            prop = modeles.construire(src, comp or [{"modele": "personnalise", "dossier": ""}])
-        return {"composants": comp, "proposition": prop, "catalogue": modeles.catalogue()}
+            outils, erreurs = self.outils_tests()
+            comp = modeles.detecter(src, outils=outils)
+            prop = modeles.construire(src, [self._choisi(c) for c in comp] or [{"modele": "personnalise", "dossier": ""}], outils)
+        visibles = ("id", "nom", "niveau", "raison", "note", "actif", "preuves")
+        comp = [{**c, "tests": [{k: t[k] for k in visibles} for t in c["tests"]]} for c in comp]
+        return {"composants": comp, "proposition": prop, "catalogue": modeles.catalogue(), "erreurs": erreurs}
+
+    def outils_tests(self):
+        """Relus à chaque détection : un fichier ajouté sert tout de suite, sans redémarrage."""
+        return cadres.charger(os.path.join(self.r["donnees"], "outils"))
+
+    @staticmethod
+    def _choisi(c):
+        """Composant reçu de la page ou de la détection. Sans « tests », tous ceux qui sont reconnus."""
+        r = {"modele": str(c["modele"]), "dossier": _dossier(c.get("dossier", ""))}
+        for k in ("tests", "preuves"):
+            if isinstance(c.get(k), list):
+                r[k] = [str(t["id"] if isinstance(t, dict) else t)[:200] for t in c[k]][:40]
+        return r
 
     def proposer(self, u, cle, composants):
         """Construit le pipeline à partir des composants choisis (correction manuelle permise) et l'enregistre « à valider »."""
         p = self.p.par_cle(cle)
         exiger_projet(self.b, u, p["id"], "responsable")
-        comp = [{"modele": str(c["modele"]), "dossier": _dossier(c.get("dossier", ""))} for c in composants][:8]
+        comp = [self._choisi(c) for c in composants][:8]
         if not comp:
             raise ValueError("Choisis au moins un modèle.")
         with self._copie(p, p["branche"], None, optionnel=True) as (src, _rev):
-            prop = modeles.construire(src, comp)
+            prop = modeles.construire(src, comp, self.outils_tests()[0])
         self._enregistrer(u, p, comp, prop, valide=False)
         self.c.noter(u, "pipeline proposé", cle, ", ".join(c["modele"] + (f" ({c['dossier']})" if c["dossier"] else "") for c in comp))
         return self.pipeline(p["id"])
@@ -734,6 +750,7 @@ class Pipelines:
                                     et["statut"] = "ignoree"
                                 continue
                             place = self._attendre_place(arret, ecrire)
+                        course.journaux.clear()
                         causes = [f"Étape « {s['nom']} » : code {code}" for s, code in self._vague(course, jouees)] + self._controler_tests(course, collecte, jouees)
                         if causes and statut == "reussi":
                             statut = "annule" if arret.is_set() else "echec"
@@ -841,7 +858,7 @@ class Pipelines:
 
     def _controler_tests(self, course, collecte, jouees):
         """Rattache les résultats aux étapes de la vague, applique « tests exigés » et garde les preuves des échecs. Renvoie les échecs ajoutés."""
-        resumes, causes = collecte.relever([s for s, _et in jouees]), []
+        resumes, causes = collecte.relever([s for s, _et in jouees], course.journaux), []
         for s, et in jouees:
             r = resumes.get(s["id"])
             if r:
@@ -869,13 +886,20 @@ class Pipelines:
         essais, delai = s.get("essais", 1), int(s.get("delai_min") or self.r["pipelines"]["delai_etape_min"]) * 60
         course.changer(et, statut="en_cours", debut=int(time.time()))
         ecrire(f"\n▶ {s['nom']}{' (dossier ' + s['dossier'] + ')' if s['dossier'] else ''}\n$ {s['commande']}\n")
+        suivre = resultats.CARGO_TEST.search(s["commande"])
         for n in range(1, essais + 1):
+            lignes = course.journaux[s["id"]] = []
+
+            def dire(t, lignes=lignes):
+                ecrire(t)
+                if suivre and len(lignes) < bilans.DETAIL and t.startswith("test "):
+                    lignes.append(t)
             if n > 1:
                 ecrire(f"\nNouvel essai dans {moteur.PAUSE_ESSAI} s ({n} sur {essais}) : le précédent a fini avec le code {code}\n")
                 if course.arret.wait(moteur.PAUSE_ESSAI):
                     break
                 course.changer(et, essai=n)
-            code = self._etape(course.session, s, course.env, ecrire, course.arret, delai)
+            code = self._etape(course.session, s, course.env, dire, course.arret, delai)
             if code == 0 or course.arret.is_set():
                 break
         fin, arretee = int(time.time()), course.arret.is_set()
@@ -934,6 +958,7 @@ class _Course:
 
     def __init__(self, i, session, env, ecrire, changer, arret, masquer):
         self.i, self.session, self.env, self.ecrire, self.changer, self.arret, self.masquer = i, session, env, ecrire, changer, arret, masquer
+        self.journaux = {}  # id d'étape : lignes de résultats lues dans la sortie, pour un outil sans rapport
         self.attente = 0.0  # secondes passées à attendre des accords
 
 

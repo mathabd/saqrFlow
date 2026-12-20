@@ -1,0 +1,17 @@
+nom = "pytest"
+niveau = "unitaires"
+modeles = ["python-pip"]
+
+[detection]
+fichiers = ["conftest.py", "*/conftest.py", "pytest.ini", "test_*.py", "tests/test_*.py", "tests/*/test_*.py"]
+
+[detection.textes]
+"pyproject.toml" = '\bpytest\b'
+"requirements*.txt" = '(?m)^\s*pytest\b'
+
+[execution]
+commande = "{activer}python -m pip install -q pytest && python -m pytest -q --junitxml=reports/pytest.xml"
+
+[rapports]
+tests = "reports/pytest.xml"
+exiges = true

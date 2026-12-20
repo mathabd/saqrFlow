@@ -65,6 +65,55 @@ Après un échec, les captures et traces sont dans **Preuves de l'échec**.
 
 Tu as déjà un pipeline dans SaqrFlow ? Onglet Pipeline, **Copier** ou **Télécharger** : le fichier est écrit pour toi. Enregistre-le sous le nom `.saqrflow.toml`.
 
+## Laisser SaqrFlow reconnaître les tests
+
+Onglet **Pipeline**, **Détecter la stack** : SaqrFlow lit les fichiers du projet, sous-dossiers compris, et liste les tests reconnus.
+Coche ceux à garder, puis **Proposer ce pipeline**. Rien n'est exécuté, et un pipeline déjà validé ne change pas tant que tu n'en proposes pas un nouveau.
+
+| Niveau | Outils reconnus |
+|---|---|
+| Unitaires | JUnit (Maven, Gradle, Android), pytest, Vitest, Jest, `node --test`, Cargo |
+| Intégration | Failsafe, tâche Gradle `integrationTest` |
+| Fonctionnels | Behave, Robot Framework |
+| De bout en bout | Playwright, Cypress, Espresso (proposé inactif : il faut un appareil) |
+
+Les scripts de `package.json` comptent aussi : `test:unit`, `test:integration`, `test:e2e`… donnent chacun une étape au bon niveau.
+`cargo test` n'écrit pas de rapport : SaqrFlow lit alors ses résultats dans le journal, sans les durées.
+
+## Ajouter un outil de tests
+
+Un outil se décrit dans un fichier, sans toucher au code de SaqrFlow. Exemple pour PHPUnit :
+
+```toml
+nom = "PHPUnit"
+niveau = "unitaires"
+
+[detection]
+fichiers = ["phpunit.xml", "phpunit.xml.dist"]
+
+[execution]
+commande = "composer install --no-interaction && vendor/bin/phpunit --log-junit reports/phpunit.xml"
+
+[rapports]
+tests = "reports/phpunit.xml"
+exiges = true
+```
+
+Dépose-le sous le nom `phpunit.toml` dans le sous-dossier `outils` du dossier des données (`python3 -m saqrflow config` en donne le chemin).
+Il sert dès la détection suivante, sans redémarrage. Un fichier du même nom qu'un outil fourni le remplace. Une erreur dans le fichier s'affiche au moment de la détection.
+
+| Clé | Rôle |
+|---|---|
+| `nom`, `niveau` | obligatoires ; mêmes niveaux que ci-dessus |
+| `modeles` | technologies concernées (`maven`, `node`, `python-pip`…) ; absent : toute technologie sans modèle |
+| `actif` | `false` propose l'étape inactive |
+| `note` | conseil affiché à côté de l'outil |
+| `[detection]` | `fichiers`, `dependances` (de `package.json`) ou `[detection.textes]` (fichier = expression régulière) ; un seul suffit |
+| `[execution]` | `commande`, obligatoire |
+| `[rapports]` | `tests` (fichiers JUnit), `preuves`, `exiges` |
+
+Les outils fournis sont dans `saqrflow/outils` : ils servent de modèles. Ces fichiers proposent des commandes à exécuter : seule la personne qui administre la machine doit pouvoir écrire dans ce dossier.
+
 ## Toutes les clés
 
 ### En haut du fichier

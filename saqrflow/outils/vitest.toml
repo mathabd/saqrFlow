@@ -1,0 +1,15 @@
+nom = "Vitest"
+niveau = "unitaires"
+modeles = ["node"]
+
+[detection]
+fichiers = ["vitest.config.*"]
+dependances = ["vitest"]
+
+[execution]
+programmes = ["vitest run", "vitest"]
+commande = "{lanceur} vitest run --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml {script}"
+
+[rapports]
+tests = "reports/vitest.xml"
+exiges = true

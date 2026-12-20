@@ -1,0 +1,11 @@
+nom = "Jest"
+niveau = "unitaires"
+modeles = ["node"]
+note = "Jest n'écrit un rapport lisible ici qu'avec le module gratuit jest-junit, à ajouter au projet."
+
+[detection]
+fichiers = ["jest.config.*"]
+
+[execution]
+programmes = ["jest"]
+commande = "{lanceur} jest --ci {script}"

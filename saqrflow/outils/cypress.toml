@@ -1,0 +1,16 @@
+nom = "Cypress"
+niveau = "e2e"
+modeles = ["node"]
+note = "Cypress ne démarre pas l'application : elle doit déjà répondre à l'adresse de sa configuration."
+
+[detection]
+fichiers = ["cypress.config.*", "cypress.json"]
+
+[execution]
+programmes = ["cypress run"]
+commande = "{lanceur} cypress run --reporter junit --reporter-options 'mochaFile=reports/cypress-[hash].xml' {script}"
+
+[rapports]
+tests = "reports/cypress-*.xml"
+preuves = "cypress/screenshots/** cypress/videos/**"
+exiges = true

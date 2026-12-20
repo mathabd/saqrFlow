@@ -19,8 +19,8 @@ class Collecte:
         self.exprs = {s["id"]: resultats.expressions(s.get("rapports"), s["dossier"]) for s in etapes}
         self.vus, self.tests, self.prevenu = {}, [], False  # tests : [(étape ou None, tests)], dans l'ordre des vagues
 
-    def relever(self, etapes):
-        """Rapports écrits pendant cette vague. Renvoie {id d'étape: résumé}."""
+    def relever(self, etapes, journaux=None):
+        """Rapports écrits pendant cette vague, ou à défaut résultats lus dans le journal. Renvoie {id d'étape: résumé}."""
         rapports, complet = self.session.rapports([x for l in self.exprs.values() for x in l])
         if not complet and not self.prevenu:
             self.prevenu = True
@@ -32,6 +32,9 @@ class Collecte:
                 self.vus[chemin] = marque
                 s = self._auteur(chemin, etapes)
                 par_etape.setdefault(s and s["id"], (s, []))[1].extend(resultats.cas(octets, self.masquer))
+        for s in etapes:
+            if s["id"] not in par_etape and (journaux or {}).get(s["id"]):
+                par_etape[s["id"]] = (s, resultats.cas_cargo(journaux[s["id"]], self.masquer))
         self.tests += par_etape.values()
         return {i: resultats.resumer(t) for i, (_s, t) in par_etape.items()}
 

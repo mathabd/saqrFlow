@@ -1,0 +1,16 @@
+nom = "Playwright"
+niveau = "e2e"
+modeles = ["node"]
+note = "Télécharge ses navigateurs sur l'agent la première fois. Sur une image Docker, prends celle de Playwright : elle les contient."
+
+[detection]
+fichiers = ["playwright.config.*"]
+
+[execution]
+programmes = ["playwright test"]
+commande = "{lanceur} playwright install && PLAYWRIGHT_JUNIT_OUTPUT_FILE=reports/playwright.xml {lanceur} playwright test --reporter=list,junit {script}"
+
+[rapports]
+tests = "reports/playwright.xml"
+preuves = "test-results/**"
+exiges = true

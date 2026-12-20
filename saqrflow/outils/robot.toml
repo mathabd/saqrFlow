@@ -1,0 +1,14 @@
+nom = "Robot Framework"
+niveau = "fonctionnels"
+modeles = ["python-pip"]
+
+[detection]
+fichiers = ["*.robot", "tests/*.robot", "tests/*/*.robot"]
+
+[execution]
+commande = "{activer}python -m pip install -q robotframework && python -m robot --outputdir reports/robot --xunit xunit.xml ."
+
+[rapports]
+tests = "reports/robot/xunit.xml"
+preuves = "reports/robot/**"
+exiges = true
