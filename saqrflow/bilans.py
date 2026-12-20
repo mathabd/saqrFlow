@@ -6,7 +6,7 @@ import gzip
 import hashlib
 import json
 
-from . import resultats
+from . import couverture, resultats
 
 NIVEAUX = ("unitaires", "integration", "fonctionnels", "e2e")
 DETAIL = 20_000  # tests gardés dans le détail d'une exécution
@@ -17,6 +17,7 @@ class Collecte:
     def __init__(self, session, etapes, masquer, ecrire):
         self.session, self.masquer, self.ecrire = session, masquer, ecrire
         self.exprs = {s["id"]: resultats.expressions(s.get("rapports"), s["dossier"]) for s in etapes}
+        self.couverts, self.vus_c = {}, {}  # id d'étape : couverture ; rapports déjà comptés
         self.vus, self.tests, self.prevenu = {}, [], False  # tests : [(étape ou None, tests)], dans l'ordre des vagues
 
     def relever(self, etapes, journaux=None):
@@ -37,6 +38,25 @@ class Collecte:
                 par_etape[s["id"]] = (s, resultats.cas_cargo(journaux[s["id"]], self.masquer))
         self.tests += par_etape.values()
         return {i: resultats.resumer(t) for i, (_s, t) in par_etape.items()}
+
+    def couvrir(self, etapes):
+        """Couverture écrite pendant cette vague par les étapes qui en déclarent une. Renvoie {id d'étape: résumé}."""
+        exprs = {s["id"]: resultats.expressions(s["couverture"], s["dossier"]) for s in etapes if s.get("couverture")}
+        if not exprs:
+            return {}
+        rapports, complet = self.session.rapports([x for l in exprs.values() for x in l], True)
+        if not complet:
+            self.ecrire("\nRapports de couverture trop nombreux ou trop gros : le calcul est incomplet\n")
+        neufs = []
+        for chemin, octets, date in rapports:
+            marque = (date, hashlib.sha256(octets).digest())
+            if self.vus_c.get(chemin) != marque:
+                self.vus_c[chemin] = marque
+                neufs.append((chemin, octets))
+        r = {i: couverture.resumer([o for chemin, o in neufs if resultats.correspond(chemin, l)]) for i, l in exprs.items()}
+        r = {i: c for i, c in r.items() if c}
+        self.couverts.update(r)
+        return r
 
     def _auteur(self, chemin, etapes):
         """Étape qui a écrit ce rapport, ou None si plusieurs étapes simultanées ont pu le faire."""

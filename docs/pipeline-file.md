@@ -104,9 +104,41 @@ Save it as `phpunit.toml` in the `outils` subfolder of the data folder (`python3
 | `note` | advice shown next to the tool |
 | `[detection]` | `fichiers` (files), `dependances` (from `package.json`) or `[detection.textes]` (file = regular expression); one is enough |
 | `[execution]` | `commande`, required |
-| `[rapports]` | `tests` (JUnit files), `preuves` (evidence), `exiges` (require passing tests) |
+| `[rapports]` | `tests` (JUnit files), `preuves` (evidence), `exiges` (require passing tests), `couverture` (coverage) |
 
 The built-in tools are in `saqrflow/outils` and can serve as examples. These files suggest commands to run: only the person who administers the machine should be able to write in this folder.
+
+## Coverage and conditions: example
+
+```toml
+[[etapes]]
+type = "tester"
+nom = "Tests and coverage"
+niveau = "unitaires"
+commande = "python -m pytest --junitxml=reports/pytest.xml --cov=. --cov-report=xml:reports/coverage.xml"
+rapports = "reports/pytest.xml"
+tests_exiges = true
+couverture = "reports/coverage.xml"
+couverture_min = 80
+
+[[etapes]]
+type = "deployer"
+nom = "Deploy"
+commande = "./deployer.sh"
+branches = ["main", "release/*"]
+declencheurs = ["manuel", "commit"]
+```
+
+The first step fails below 80% of lines covered, or if the coverage report is missing. The second one only runs on `main` and the `release/…` branches, never for a scheduled run.
+
+| Tool | `commande` | `couverture` |
+|---|---|---|
+| pytest (pytest-cov) | `python -m pytest --cov=. --cov-report=xml:reports/coverage.xml` | `reports/coverage.xml` |
+| Vitest (@vitest/coverage-v8) | `npx vitest run --coverage --coverage.reporter=lcov` | `coverage/lcov.info` |
+| Node.js | `mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info` | `coverage/lcov.info` |
+| Maven (JaCoCo) | `mvn -B test jacoco:report` | `**/target/site/jacoco/jacoco.xml` |
+
+For Maven, the project must already configure `jacoco-maven-plugin` with its `prepare-agent` goal. Formats read: LCOV, Cobertura and JaCoCo (XML), 20 MB at most per report. The rate counts lines and is rounded down. With several reports, their lines are added up: give one per module, not two for the same code.
 
 ## Every key
 
@@ -129,6 +161,8 @@ The built-in tools are in `saqrflow/outils` and can serve as examples. These fil
 | `dossier` | relative path | where to run the command; the root by default |
 | `actif` | `false` | keeps the step without playing it |
 | `environnements` | `["staging", "production"]` | only play it on these environments |
+| `branches` | `["main", "release/*"]` | only runs on these branches; `*` stops at `/`, `**` goes through it |
+| `declencheurs` | `["manuel", "commit", "planifie"]` | only runs for these triggers: on demand, new commit, scheduled; all by default |
 | `parallele` | `true` | at the same time as the previous step |
 | `approbation` | `true` | waits for an owner's approval |
 | `facultative` | `true` | its failure is reported without stopping the pipeline |
@@ -143,6 +177,8 @@ The built-in tools are in `saqrflow/outils` and can serve as examples. These fil
 | `niveau` | `unitaires` (unit), `integration`, `fonctionnels` (functional), `e2e` | separates the results; only with `type = "tester"` |
 | `rapports` | `"reports/*.xml"` | JUnit files to read, from `dossier`. Without it, SaqrFlow looks for the usual names (`TEST-*.xml`, `*junit*.xml`, folders `surefire-reports`, `failsafe-reports`, `test-results`, `test-reports`) |
 | `tests_exiges` | `true` | the step fails if a test failed **or if no test was run**, even when the command ends well |
+| `couverture` | `"coverage/lcov.info"` | LCOV (`.info`), Cobertura or JaCoCo (`.xml`) coverage report, from `dossier` |
+| `couverture_min` | 1 to 100 | the step fails below this percentage of lines covered, or without a report; needs `couverture` |
 | `preuves` | `"test-results/**"` | files kept if the step fails: screenshots, traces, videos |
 
 In `rapports` and `preuves`, separate paths with spaces. `*` replaces part of a name, `**` goes through folders.
@@ -153,9 +189,10 @@ In `rapports` and `preuves`, separate paths with spaces. `*` replaces part of a 
 |---|---|
 | Stop if the command fails | nothing, this is the normal behaviour |
 | Also stop if a test fails silently, or if none was run | `tests_exiges = true` |
+| Stop if coverage is too low | `couverture` and `couverture_min = 80` |
 | Report the failure and carry on | `facultative = true` |
 
-`essais` only tries again when the command itself fails, not when `tests_exiges` refuses the result.
+`essais` only tries again when the command itself fails, not when `tests_exiges` or `couverture_min` refuses the result.
 
 ## Commands ready to copy
 
@@ -229,7 +266,7 @@ toujours = true
 ## What is kept
 
 - Logs, list of tests, artifacts and evidence: for the project's latest runs (50, setting `pipelines.executions_gardees`).
-- Number of tests and failures per step: one year (setting `pipelines.tests_jours`).
+- Number of tests, failures and coverage rate per step: one year (setting `pipelines.tests_jours`).
 - Evidence: 200 files and 100 MB at most per step. Secrets are **not** masked in it, so only the project's contributors can open it.
 
 ## Troubleshooting
@@ -238,6 +275,8 @@ toujours = true
 |---|---|
 | A key is not known | a typo, or a SaqrFlow version too old for this key |
 | “no test was run” | the tool wrote no report, or `rapports` points to the wrong place. The path starts from `dossier` |
+| “No step to run…” | `branches` or `declencheurs` leaves out every step for this run |
+| “no coverage found” | the tool wrote no report there, or it is unreadable or too big |
 | “is not a relative path to a .xml file” | only JUnit reports in `.xml` are read |
 | No evidence kept with Playwright | `test-results` is created next to `package.json`, not always next to its configuration |
 | The pipeline did not change after my commit | the new version is waiting for a review in the Pipeline tab |

@@ -311,3 +311,4 @@ a.chiffre{color:var(--texte)}a.chiffre:hover{text-decoration:none;border-color:v
 .tests-e{list-style:none;margin:0 0 8px;padding:0}.tests-e li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:5px 0;border-top:1px solid var(--trait);overflow-wrap:anywhere}.tous-t td{overflow-wrap:anywhere;vertical-align:top}.tous-t .cadre{max-height:55vh;overflow:auto}
 .tests-d{border:1px solid var(--trait);border-radius:8px;margin:0;padding:10px 12px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.tests-d legend{font-weight:500;padding:0 6px}.tests-d>div{display:grid;gap:8px;align-content:start;overflow-wrap:anywhere}.formulaire .tests-d .case{display:flex;gap:8px;align-items:flex-start}
 .tests-d .aide{display:block}.tests-err{padding-inline-start:12px}
+.choix-e .dec-e{border:0;margin:0;padding:0;display:grid;gap:6px;align-content:start;min-width:0}.dec-e legend{font-weight:500;padding:0;margin-bottom:6px}

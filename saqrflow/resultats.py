@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 
 DOSSIERS = ("surefire-reports", "failsafe-reports", "test-results", "test-reports")
 FICHIERS, OCTETS, TOTAL, LISTE = 3000, 5_000_000, 50_000_000, 50  # rapports lus, taille de chacun, de tous, échecs résumés
+OCTETS_COUVERTURE = 20_000_000  # un rapport de couverture cite chaque ligne du code
 SANS_INTERET = {".git", "node_modules", ".venv", "venv"}
 CARGO_TEST = re.compile(r"\bcargo\s+(?:\+\S+\s+)?test\b")
 MOTIF = re.compile(r"[\w.*?@+=/-]{1,200}")
@@ -23,7 +24,7 @@ def motifs(texte, nom, extension=""):
     l = str(texte or "").split()
     for m in l:
         if not MOTIF.fullmatch(m) or m[0] in "/-" or ".." in m.split("/") or not m.endswith(extension):
-            raise ValueError(f"{nom} : « {m[:80]} » n'est pas un chemin relatif{' de fichier ' + extension if extension else ''}.")
+            raise ValueError(f"{nom} : « {m[:80]} » n'est pas un chemin relatif{' de fichier ' + (extension if isinstance(extension, str) else ' ou '.join(extension)) if extension else ''}.")
     if len(l) > 10:
         raise ValueError(f"{nom} : 10 chemins au plus.")
     return " ".join(l)
@@ -65,24 +66,25 @@ def recents(source, depuis_ns):
                     yield os.path.relpath(chemin, source).replace(os.sep, "/"), s.st_size, s.st_mtime_ns
 
 
-def locaux(source, depuis_ns, exprs=()):
-    """(chemin, contenu, date) des rapports écrits dans ce dossier depuis l'instant donné : un rapport déjà présent dans le dépôt n'est pas un résultat."""
-    n = total = 0
+def locaux(source, depuis_ns, exprs=(), couverture=False):
+    """(chemin, contenu, date) des rapports écrits dans ce dossier depuis l'instant donné : un rapport déjà présent dans le dépôt n'est pas un résultat.
+    « couverture » : seulement les chemins demandés, avec une taille plus grande."""
+    n, total, maxi = 0, 0, OCTETS_COUVERTURE if couverture else OCTETS
     for chemin, taille, date in recents(source, depuis_ns):
-        if taille <= OCTETS and (est_rapport(chemin) or correspond(chemin, exprs)):
+        if taille <= maxi and (correspond(chemin, exprs) or (not couverture and est_rapport(chemin))):
             with open(os.path.join(source, chemin), "rb") as f:
-                yield chemin, f.read(OCTETS), date
+                yield chemin, f.read(maxi), date
             n, total = n + 1, total + taille
             if n >= FICHIERS or total >= TOTAL:
                 return
 
 
-def archive(octets):
+def archive(octets, maxi=OCTETS):
     """(chemin, contenu, date) des rapports d'une archive tar produite par un agent distant."""
     try:
         with tarfile.open(fileobj=io.BytesIO(octets)) as t:
             for m in t:
-                if m.isfile() and m.size <= OCTETS:
+                if m.isfile() and m.size <= maxi:
                     yield m.name.removeprefix("./"), t.extractfile(m).read(), m.mtime
     except tarfile.TarError:
         return
@@ -92,10 +94,10 @@ def _trouver(marque, filtre=""):
     return f"find . -type d \\( -name .git -o -name node_modules \\) -prune -o -type f {filtre}-newer {marque} -print"
 
 
-def commande_archive(marque, exprs=()):
+def commande_archive(marque, exprs=(), couverture=False):
     """Commande POSIX qui envoie sur sa sortie une archive des rapports plus récents que le fichier « marque »."""
-    noms = "|".join([f"/(TEST-[^/]*|[^/]*junit[^/]*)\\.xml$|/({'|'.join(DOSSIERS)})/.*\\.xml$", *(f"^\\./{x}$" for x in exprs)])
-    filtre = f"-name '*.xml' -size -{OCTETS // 1024}k "
+    noms = "|".join([*([] if couverture else [f"/(TEST-[^/]*|[^/]*junit[^/]*)\\.xml$|/({'|'.join(DOSSIERS)})/.*\\.xml$"]), *(f"^\\./{x}$" for x in exprs)])
+    filtre = f"-size -{OCTETS_COUVERTURE // 1024}k " if couverture else f"-name '*.xml' -size -{OCTETS // 1024}k "
     return (f"{_trouver(marque, filtre)} | grep -iE {shlex.quote(noms)} | head -n {FICHIERS} > {marque}.liste; "
             f"[ -s {marque}.liste ] && tar -cf - -T {marque}.liste | head -c {TOTAL}; true")
 
@@ -107,9 +109,16 @@ def commande_preuves(marque, exprs, nombre, octets):
             f"[ $t -le {octets} ] || break; printf '%s\\n' \"$f\"; done; }} > {marque}.preuves; [ -s {marque}.preuves ] && tar -cf - -T {marque}.preuves; true")
 
 
+def xml_sur(octets, doctype=False):
+    """Peut-on donner ce texte au lecteur XML ? Ni entité, ni déclaration interne, ni codage qui les cacherait (UTF-16)."""
+    if b"\0" in octets or b"<!ENTITY" in octets:
+        return False
+    return b"<!DOCTYPE" not in octets or (doctype and not re.search(rb"<!DOCTYPE[^>]*\[", octets))
+
+
 def cas(octets, masquer=lambda t: t):
     """Tests d'un rapport : [(nom, « reussi », « echec » ou « ignore », durée, message)]. Vide si le rapport est illisible ou douteux."""
-    if b"<!DOCTYPE" in octets or b"<!ENTITY" in octets:
+    if not xml_sur(octets):
         return []
     try:
         racine = ET.fromstring(octets)  # noqa: S314 - ni DOCTYPE ni entité, taille bornée

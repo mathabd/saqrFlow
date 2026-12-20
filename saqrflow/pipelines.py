@@ -20,7 +20,7 @@ import threading
 import time
 
 from . import agents as ag
-from . import bilans, cadres, decouverte, diagnostic, fichier, modeles, moteur, resultats
+from . import bilans, cadres, couverture, decouverte, diagnostic, fichier, modeles, moteur, resultats
 from .comptes import Refus, exiger_projet, exiger_role
 
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -490,7 +490,7 @@ class Pipelines:
 
     def historique_tests(self, pid, limite=400):
         """Résultats par étape, du plus récent au plus ancien, y compris pour des exécutions déjà effacées."""
-        return self.b.tous("SELECT execution, quand, environnement, etape, niveau, total, reussis, echecs, ignores, duree FROM bilans_tests WHERE projet = ? ORDER BY execution DESC, rowid LIMIT ?", pid, limite)
+        return self.b.tous("SELECT execution, quand, environnement, etape, niveau, total, reussis, echecs, ignores, duree, couverture FROM bilans_tests WHERE projet = ? ORDER BY execution DESC, rowid LIMIT ?", pid, limite)
 
     @staticmethod
     def _lisible(x):
@@ -532,8 +532,8 @@ class Pipelines:
                 for p in self.p.visibles(u) if p["a_valider"] and p["mon_role"] == "responsable" and (pl := self.pipeline(p["id"]))]
 
     @staticmethod
-    def _etapes_de(pl, nom_env):
-        return [s for s in pl["etapes"] if s["actif"] and (not s["environnements"] or nom_env in s["environnements"])]
+    def _etapes_de(pl, nom_env, auto=0, branche=None):
+        return [s for s in pl["etapes"] if moteur.concernee(s, nom_env, auto, branche)]
 
     def obstacle(self, u, p, e, pl):
         """Pourquoi cet utilisateur ne peut pas lancer cet environnement maintenant, ou chaîne vide : la page l'annonce avant le clic."""
@@ -543,7 +543,7 @@ class Pipelines:
             return str(x)
         return ""
 
-    def _verifier_lancement(self, u, p, e, pl):
+    def _verifier_lancement(self, u, p, e, pl, auto=0):
         """Tout ce qui empêche un lancement, sauf une exécution déjà en cours. Renvoie l'agent."""
         agent = self.verifier_droit(u, p, e)
         if not pl["etapes"]:
@@ -554,7 +554,7 @@ class Pipelines:
             raise ValueError(f"L'agent « {agent['nom']} » est désactivé.")
         if not p["depot"] and not self.source_locale(p):
             raise ValueError("Le projet n'a ni dépôt Git ni dossier local accessible.")
-        if not self._etapes_de(pl, e["nom"]):
+        if not self._etapes_de(pl, e["nom"], auto):
             raise ValueError(f"Aucune étape active pour « {e['nom']} ».")
         absentes = self.secrets.absentes(p["id"], e["id"])
         if absentes:
@@ -587,11 +587,14 @@ class Pipelines:
         p = self.p.par_cle(cle)
         e = self.environnement(p["id"], nom_env)
         pl = self.pipeline(p["id"])
-        agent = self._verifier_lancement(u, p, e, pl)
-        rang = {s["id"]: n for n, v in enumerate(moteur.vagues(pl["etapes"])) for s in v}  # même rang : jouées en même temps
-        etapes = [{"id": s["id"], "nom": s["nom"], "type": s["type"], "statut": "en_attente", "vague": rang[s["id"]]} for s in self._etapes_de(pl, nom_env)]
+        agent = self._verifier_lancement(u, p, e, pl, auto)
         choix = self._choix(p, e, options or {})
         branche = choix["branche"]
+        jouees = self._etapes_de(pl, nom_env, auto, branche)
+        if not jouees:
+            raise ValueError(f"Aucune étape à jouer sur « {nom_env} » pour la branche « {branche} ».")
+        rang = {s["id"]: n for n, v in enumerate(moteur.vagues(pl["etapes"])) for s in v}  # même rang : jouées en même temps
+        etapes = [{"id": s["id"], "nom": s["nom"], "type": s["type"], "statut": "en_attente", "vague": rang[s["id"]]} for s in jouees]
         with self.b.transaction() as t:  # deux déploiements en même temps sur une même cible se marcheraient dessus
             x = t.execute("SELECT id FROM executions WHERE environnement = ? AND statut IN ('en_attente','en_cours')", (e["id"],)).fetchone()
             if x:
@@ -709,6 +712,9 @@ class Pipelines:
                 ecrire(f"Reprend le commit de l'exécution n°{choix['rejoue']}, avec le pipeline actuel\n")
             if choix["variables"]:
                 ecrire(f"Variables changées pour ce lancement : {', '.join(f'{k}={v}' for k, v in choix['variables'].items())}\n")
+            ecartees = [s["nom"] for s in pl["etapes"] if s["id"] not in par_id and s["actif"] and (not s["environnements"] or e["nom"] in s["environnements"])]
+            if ecartees:
+                ecrire(f"Étapes non jouées pour cette branche ou ce déclencheur : {', '.join(ecartees)}\n")
             session, place, statut, erreur = None, False, "reussi", ""
             try:
                 place = self._attendre_place(arret, ecrire)
@@ -758,9 +764,9 @@ class Pipelines:
                     tests = collecte.resume()
                     if tests:
                         collecte.ecrire_detail(self._detail_tests(i))
-                        self._garder_bilan(i, p, e, tests)
                         maj(tests=json.dumps(tests))
                         ecrire(f"\nTests : {tests['total']} joué(s), {tests['echecs']} en échec, {tests['ignores']} ignoré(s)\n")
+                    self._garder_bilan(i, p, e, pl, (tests or {}).get("etapes", []), collecte.couverts)
                     if statut == "reussi" and pl.get("artefacts"):
                         trouves = session.recuperer(pl["artefacts"], os.path.join(self.dossier_art, str(i)), ecrire)
                         ecrire(f"\nArtefacts : {len(trouves)} fichier(s)\n")
@@ -857,16 +863,24 @@ class Pipelines:
         return [(s, code) for (s, _et), code in zip(jouees, codes, strict=True) if code and (course.arret.is_set() or not s.get("facultative"))]
 
     def _controler_tests(self, course, collecte, jouees):
-        """Rattache les résultats aux étapes de la vague, applique « tests exigés » et garde les preuves des échecs. Renvoie les échecs ajoutés."""
+        """Rattache les résultats aux étapes de la vague, applique « tests exigés » et la couverture minimale, et garde les preuves des échecs. Renvoie les échecs ajoutés."""
         resumes, causes = collecte.relever([s for s, _et in jouees], course.journaux), []
+        couverts = collecte.couvrir([s for s, _et in jouees])
         for s, et in jouees:
-            r = resumes.get(s["id"])
+            r, c = resumes.get(s["id"]), couverts.get(s["id"])
+            if c:
+                course.changer(et, couverture=c)
+                course.ecrire(f"\nCouverture de « {s['nom']} » : {c['taux']} % ({c['couvertes']} lignes sur {c['lignes']})\n")
             if r:
                 course.changer(et, tests={k: r[k] for k in bilans.COMPTES})
-            refus = bilans.refus(s, r) if et["statut"] == "reussi" and not course.arret.is_set() else ""
+            refus, exige = "", "des tests réussis"
+            if et["statut"] == "reussi" and not course.arret.is_set():
+                refus = bilans.refus(s, r)
+                if not refus:
+                    refus, exige = couverture.refus(s, c), "une couverture suffisante"
             if refus:
                 course.changer(et, statut="echec", raison=refus, **({"toleree": True} if s.get("facultative") else {}))
-                course.ecrire(f"\n« {s['nom']} » exige des tests réussis : {refus}\n")
+                course.ecrire(f"\n« {s['nom']} » exige {exige} : {refus}\n")
                 if not s.get("facultative"):
                     causes.append(f"Étape « {s['nom']} » : {refus}")
             if et["statut"] == "echec" and s.get("preuves"):
@@ -874,11 +888,12 @@ class Pipelines:
                 course.ecrire(f"\nPreuves de « {s['nom']} » : {n} fichier(s) gardé(s). Les secrets n'y sont pas masqués\n")
         return causes
 
-    def _garder_bilan(self, i, p, e, tests):
-        maintenant = int(time.time())
-        for b in tests["etapes"]:
-            self.b.ecrire("INSERT INTO bilans_tests (projet, execution, quand, environnement, etape, niveau, total, reussis, echecs, ignores, duree) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                          p["id"], i, maintenant, e["nom"], b["nom"], b["niveau"], *(b[k] for k in bilans.COMPTES))
+    def _garder_bilan(self, i, p, e, pl, par_etape, couverts):
+        maintenant, vide = int(time.time()), dict.fromkeys(bilans.COMPTES, 0)
+        testees = {b["id"] for b in par_etape}
+        for b in par_etape + [{**vide, "id": s["id"], "nom": s["nom"], "niveau": s.get("niveau", "")} for s in pl["etapes"] if s["id"] in couverts and s["id"] not in testees]:
+            self.b.ecrire("INSERT INTO bilans_tests (projet, execution, quand, environnement, etape, niveau, total, reussis, echecs, ignores, duree, couverture) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                          p["id"], i, maintenant, e["nom"], b["nom"], b["niveau"], *(b[k] for k in bilans.COMPTES), couverts.get(b["id"], {}).get("taux"))
         self.b.ecrire("DELETE FROM bilans_tests WHERE projet = ? AND quand < ?", p["id"], maintenant - int(self.r["pipelines"]["tests_jours"]) * 86400)
 
     def _jouer(self, course, s, et, ecrire):

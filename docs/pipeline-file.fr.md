@@ -110,9 +110,44 @@ Il sert dès la détection suivante, sans redémarrage. Un fichier du même nom 
 | `note` | conseil affiché à côté de l'outil |
 | `[detection]` | `fichiers`, `dependances` (de `package.json`) ou `[detection.textes]` (fichier = expression régulière) ; un seul suffit |
 | `[execution]` | `commande`, obligatoire |
-| `[rapports]` | `tests` (fichiers JUnit), `preuves`, `exiges` |
+| `[rapports]` | `tests` (fichiers JUnit), `preuves`, `exiges`, `couverture` |
 
 Les outils fournis sont dans `saqrflow/outils` : ils servent de modèles. Ces fichiers proposent des commandes à exécuter : seule la personne qui administre la machine doit pouvoir écrire dans ce dossier.
+
+## Couverture et conditions : exemple
+
+```toml
+[[etapes]]
+type = "tester"
+nom = "Tests et couverture"
+niveau = "unitaires"
+commande = "python -m pytest --junitxml=reports/pytest.xml --cov=. --cov-report=xml:reports/coverage.xml"
+rapports = "reports/pytest.xml"
+tests_exiges = true
+couverture = "reports/coverage.xml"
+couverture_min = 80
+
+[[etapes]]
+type = "deployer"
+nom = "Déployer"
+commande = "./deployer.sh"
+branches = ["main", "release/*"]
+declencheurs = ["manuel", "commit"]
+```
+
+La première étape échoue sous 80 % de lignes couvertes, ou si le rapport de couverture manque.
+La seconde ne se joue que sur `main` et les branches `release/…`, jamais pour un lancement planifié.
+
+| Outil | `commande` | `couverture` |
+|---|---|---|
+| pytest (pytest-cov) | `python -m pytest --cov=. --cov-report=xml:reports/coverage.xml` | `reports/coverage.xml` |
+| Vitest (@vitest/coverage-v8) | `npx vitest run --coverage --coverage.reporter=lcov` | `coverage/lcov.info` |
+| Node.js | `mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info` | `coverage/lcov.info` |
+| Maven (JaCoCo) | `mvn -B test jacoco:report` | `**/target/site/jacoco/jacoco.xml` |
+
+Pour Maven, le projet doit déjà configurer `jacoco-maven-plugin` avec son objectif `prepare-agent`.
+Formats lus : LCOV, Cobertura et JaCoCo (XML), 20 Mo au plus par rapport. Le taux compte les lignes et s'arrondit vers le bas.
+S'il y a plusieurs rapports, leurs lignes s'additionnent : indiques-en un par module, pas deux sur le même code.
 
 ## Toutes les clés
 
@@ -135,6 +170,8 @@ Les outils fournis sont dans `saqrflow/outils` : ils servent de modèles. Ces fi
 | `dossier` | chemin relatif | où jouer la commande ; la racine par défaut |
 | `actif` | `false` | garde l'étape sans la jouer |
 | `environnements` | `["recette", "production"]` | ne la joue que sur ces environnements |
+| `branches` | `["main", "release/*"]` | ne la joue que sur ces branches ; `*` s'arrête au `/`, `**` le traverse |
+| `declencheurs` | `["manuel", "commit", "planifie"]` | ne la joue que pour ces lancements ; tous par défaut |
 | `parallele` | `true` | en même temps que la précédente |
 | `approbation` | `true` | attend l'accord d'un responsable |
 | `facultative` | `true` | son échec est signalé, sans arrêter le pipeline |
@@ -149,6 +186,8 @@ Les outils fournis sont dans `saqrflow/outils` : ils servent de modèles. Ces fi
 | `niveau` | `unitaires`, `integration`, `fonctionnels`, `e2e` | sépare les résultats ; seulement avec `type = "tester"` |
 | `rapports` | `"reports/*.xml"` | fichiers JUnit à lire, depuis `dossier`. Sans cette clé, SaqrFlow cherche les noms habituels (`TEST-*.xml`, `*junit*.xml`, dossiers `surefire-reports`, `failsafe-reports`, `test-results`, `test-reports`) |
 | `tests_exiges` | `true` | l'étape échoue si un test a échoué **ou si aucun test n'a été joué**, même quand la commande finit bien |
+| `couverture` | `"coverage/lcov.info"` | rapport LCOV (`.info`), Cobertura ou JaCoCo (`.xml`), depuis `dossier` |
+| `couverture_min` | 1 à 100 | l'étape échoue sous ce pourcentage de lignes couvertes, ou sans rapport ; demande `couverture` |
 | `preuves` | `"test-results/**"` | fichiers gardés si l'étape échoue : captures, traces, vidéos |
 
 Dans `rapports` et `preuves`, sépare les chemins par des espaces. `*` remplace une partie d'un nom, `**` traverse les dossiers.
@@ -159,9 +198,10 @@ Dans `rapports` et `preuves`, sépare les chemins par des espaces. `*` remplace 
 |---|---|
 | Arrêter si la commande échoue | rien, c'est le comportement normal |
 | Arrêter aussi si un test échoue en silence, ou si aucun n'est joué | `tests_exiges = true` |
+| Arrêter si la couverture est trop basse | `couverture` et `couverture_min = 80` |
 | Signaler l'échec et continuer | `facultative = true` |
 
-`essais` ne recommence que si la commande elle-même échoue, pas si `tests_exiges` refuse le résultat.
+`essais` ne recommence que si la commande elle-même échoue, pas si `tests_exiges` ou `couverture_min` refuse le résultat.
 
 ## Commandes prêtes à copier
 
@@ -238,7 +278,7 @@ et les variables et secrets de l'environnement choisi. **N'écris jamais un secr
 ## Ce qui est gardé
 
 - Journaux, liste des tests, artefacts et preuves : pour les dernières exécutions du projet (50, réglage `pipelines.executions_gardees`).
-- Nombre de tests et d'échecs par étape : un an (réglage `pipelines.tests_jours`).
+- Nombre de tests, d'échecs et taux de couverture par étape : un an (réglage `pipelines.tests_jours`).
 - Preuves : 200 fichiers et 100 Mo au plus par étape. Les secrets n'y sont **pas** masqués, donc seuls les contributeurs du projet peuvent les ouvrir.
 
 ## Dépannage
@@ -247,6 +287,8 @@ et les variables et secrets de l'environnement choisi. **N'écris jamais un secr
 |---|---|
 | « … n'est pas une clé connue » | faute de frappe, ou version de SaqrFlow trop ancienne pour cette clé |
 | « aucun test joué » | l'outil n'a pas écrit de rapport, ou `rapports` ne pointe pas au bon endroit. Le chemin part de `dossier` |
+| « Aucune étape à jouer… » | `branches` ou `declencheurs` écarte toutes les étapes pour ce lancement |
+| « aucune couverture trouvée » | l'outil n'a pas écrit de rapport à cet endroit, ou celui-ci est illisible ou trop gros |
 | « n'est pas un chemin relatif de fichier .xml » | seuls les rapports JUnit en `.xml` sont lus |
 | « 0 fichier(s) gardé(s) » avec Playwright | `test-results` est créé à côté de `package.json`, pas toujours à côté de sa configuration |
 | Le pipeline n'a pas changé après mon commit | la nouvelle version attend sa relecture dans l'onglet Pipeline |
