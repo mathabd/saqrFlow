@@ -551,7 +551,8 @@ function dessinerPipeline() {
 // Le schéma du pipeline suit la saisie : on voit l'ordre, ce qui se joue ensemble, les pauses, et ce que chaque environnement joue vraiment.
 const lireEtapes = f => $$('.g-etape', f).map(x => ({type: $('[name=type]', x).value, nom: $('[name=nom]', x).value, commande: $('[name=commande]', x).value, dossier: $('[name=dossier]', x).value,
   environnements: $('[name=environnements]', x).value.split(/[\s,]+/).filter(Boolean), actif: $('[name=actif]', x).checked,
-  ...Object.fromEntries(OPTIONS_E.map(([k]) => [k, $(`[name=${k}]`, x).checked])), essais: $('[name=essais]', x).value, delai_min: $('[name=delai_min]', x).value}));
+  ...Object.fromEntries(OPTIONS_E.map(([k]) => [k, $(`[name=${k}]`, x).checked])), essais: $('[name=essais]', x).value, delai_min: $('[name=delai_min]', x).value,
+  niveau: $('[name=type]', x).value === 'tester' ? $('[name=niveau]', x).value : '', rapports: $('[name=rapports]', x).value, preuves: $('[name=preuves]', x).value}));
 function apercu() {
   const f = $('#g-form-pipeline'), l = f ? lireEtapes(f) : []; if (!l.length) return poser('#g-apercu', '');
   const envs = page.d.environnements.map(e => e.nom), env = envs.includes(page.ap_env) ? page.ap_env : envs[0], joue = e => e.actif && (!e.environnements.length || e.environnements.includes(env)), vagues = [];
@@ -563,7 +564,7 @@ function apercu() {
 }
 A['g-ap-env'] = b => { page.ap_env = b.dataset.v; apercu(); };
 A['g-ap-aller'] = b => { const e = $$('#g-etapes .g-etape')[+b.dataset.v]; e.scrollIntoView({block:'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); $('[name=nom]', e).focus({preventScroll:true}); };
-document.addEventListener('input', e => { if (e.target.closest('#g-form-pipeline')) apercu(); });
+document.addEventListener('input', e => { if (e.target.closest('#g-form-pipeline')) { if (e.target.name === 'type') $('.niveau-t', e.target.closest('.g-etape')).hidden = e.target.value !== 'tester'; apercu(); } });
 // Le pipeline dans le dépôt : comparé à la version validée, jamais joué sans relecture.
 async function lireFichier(distant) {
   const pg = page, cle = R.a; if (distant) poser('#g-fichier', '<div class="carte vide">Lecture du dépôt…</div>');
@@ -585,8 +586,10 @@ Object.assign(A, {
   'g-f-valider': async () => { const x = page.fichier; if (x.etat === 'different' && !await demander('Valider le pipeline du dépôt ?', {texte:'Ses commandes remplaceront celles d’ici et se joueront aux prochains lancements.', oui:'Valider'})) return; if (await tenter(() => envoyer(`projets/${encodeURIComponent(R.a)}/pipeline/fichier`, {empreinte: x.empreinte}), 'Validé : le fichier du dépôt est suivi.')) await recharger(); },
 });
 const OPTIONS_E = [['parallele', 'En même temps que la précédente', 'Gagne du temps quand deux étapes ne dépendent pas l’une de l’autre.'], ['approbation', 'Attendre l’accord d’un responsable', 'Le pipeline se met en pause ; toi ou un autre responsable accepte ou refuse.'],
-  ['facultative', 'Facultative', 'Son échec est signalé, mais n’arrête pas le pipeline.'], ['toujours', 'Même après un échec', 'Pour ranger ou prévenir. Pas jouée si tu arrêtes l’exécution.']];
-const resumeOptions = e => [e.parallele && 'en même temps que la précédente', e.approbation && 'attend un accord', e.facultative && 'facultative', e.toujours && 'même après un échec', e.essais > 1 && `${e.essais} essais`, e.delai_min && `${e.delai_min} min au plus`].filter(Boolean).join(' · ') || 'aucune';
+  ['facultative', 'Facultative', 'Son échec est signalé, mais n’arrête pas le pipeline.'], ['toujours', 'Même après un échec', 'Pour ranger ou prévenir. Pas jouée si tu arrêtes l’exécution.'],
+  ['tests_exiges', 'Exiger des tests réussis', 'L’étape échoue si un rapport contient un échec ou si aucun test n’a été joué, même quand la commande se termine bien.']];
+const NIVEAUX_T = {unitaires:'Unitaires', integration:'Intégration', fonctionnels:'Fonctionnels', e2e:'De bout en bout'};
+const resumeOptions = e => [e.parallele && 'en même temps que la précédente', e.approbation && 'attend un accord', e.facultative && 'facultative', e.toujours && 'même après un échec', e.essais > 1 && `${e.essais} essais`, e.delai_min && `${e.delai_min} min au plus`, NIVEAUX_T[e.niveau] && `tests : ${NIVEAUX_T[e.niveau].toLowerCase()}`, e.tests_exiges && 'tests exigés', e.preuves && 'garde des preuves'].filter(Boolean).join(' · ') || 'aucune';
 const etapeHtml = e => `<fieldset class="g-etape carte"><legend class="cache">Étape</legend><div class="cote">
   <label>Type<select name="type">${opts(Object.entries(TYPES_E), e.type)}</select></label><label class="large">Nom<input name="nom" value="${h(e.nom)}" required maxlength="120"></label>
   <label>Dossier<input name="dossier" value="${h(e.dossier || '')}" placeholder="racine"></label><label>Environnements<input name="environnements" value="${h((e.environnements || []).join(' '))}" placeholder="tous"></label>
@@ -594,7 +597,10 @@ const etapeHtml = e => `<fieldset class="g-etape carte"><legend class="cache">É
   <label>Commande<textarea name="commande" rows="2" required maxlength="4000" spellcheck="false">${h(e.commande)}</textarea></label>
   <div class="boutons"><button type="button" class="act" data-a="g-monter" aria-label="Monter">↑</button><button type="button" class="act" data-a="g-descendre" aria-label="Descendre">↓</button><button type="button" class="act danger" data-a="g-retirer-etape">Retirer</button></div>
   <details class="g-options"><summary>Options<span class="doux petit">${resumeOptions(e)}</span></summary><div class="choix-e">${OPTIONS_E.map(([k, nom, aide]) => `<label class="case"><input type="checkbox" name="${k}"${e[k] ? ' checked' : ''}><span>${nom}<span class="aide">${aide}</span></span></label>`).join('')}
-    <label>Nombre d’essais<input name="essais" type="number" min="1" max="5" value="${e.essais || 1}"><span class="aide">Au-delà de 1, recommence après un échec.</span></label><label>Délai, en minutes<input name="delai_min" type="number" min="1" max="1440" value="${e.delai_min || ''}" placeholder="celui de SaqrFlow"><span class="aide">Passé ce temps, l’étape est arrêtée.</span></label></div></details></fieldset>`;
+    <label>Nombre d’essais<input name="essais" type="number" min="1" max="5" value="${e.essais || 1}"><span class="aide">Au-delà de 1, recommence après un échec.</span></label><label>Délai, en minutes<input name="delai_min" type="number" min="1" max="1440" value="${e.delai_min || ''}" placeholder="celui de SaqrFlow"><span class="aide">Passé ce temps, l’étape est arrêtée.</span></label>
+    <label class="niveau-t"${e.type === 'tester' ? '' : ' hidden'}>Niveau de tests<select name="niveau"><option value="">Non précisé</option>${opts(Object.entries(NIVEAUX_T), e.niveau)}</select><span class="aide">Pour lire les résultats séparément.</span></label>
+    <label>Rapports de tests<input name="rapports" value="${h(e.rapports || '')}" maxlength="500" placeholder="reports/*.xml" spellcheck="false"><span class="aide">Fichiers JUnit, depuis le dossier de l’étape. Vide : SaqrFlow cherche les noms habituels.</span></label>
+    <label>Preuves à garder en cas d’échec<input name="preuves" value="${h(e.preuves || '')}" maxlength="500" placeholder="test-results/**" spellcheck="false"><span class="aide">Captures, traces… Les secrets n’y sont pas masqués : seuls les contributeurs peuvent les ouvrir.</span></label></div></details></fieldset>`;
 Object.assign(A, {
   'g-ajouter-etape': () => { $('#g-etapes').insertAdjacentHTML('beforeend', etapeHtml({type:'autre', nom:'', commande:'', actif:true})); apercu(); $('#g-etapes .g-etape:last-child input[name=nom]').focus(); },
   'g-retirer-etape': b => { b.closest('.g-etape').remove(); apercu(); },
@@ -759,12 +765,12 @@ const secondes = n => n >= 1 ? duree(n) : 'moins d’1 s';
 async function dessinerExecutions() {
   if (R.c) return dessinerExecution();
   const pg = page;
-  if (pg.x_de !== pg.d) { const l = await sf(`projets/${encodeURIComponent(R.a)}/executions`).catch(() => pg.d.executions); if (pg !== page || R.c || onglet() !== 'executions') return; pg.x_liste = l; pg.x_de = pg.d; pg.parcours = await sf(`projets/${encodeURIComponent(R.a)}/parcours`).catch(() => null); pg.x_suivis = l.some(x => x.tests?.echecs) ? await sf(`projets/${encodeURIComponent(R.a)}/tests-suivis`).catch(() => []) : []; if (pg !== page || R.c || onglet() !== 'executions') return; }
+  if (pg.x_de !== pg.d) { const l = await sf(`projets/${encodeURIComponent(R.a)}/executions`).catch(() => pg.d.executions); if (pg !== page || R.c || onglet() !== 'executions') return; pg.x_liste = l; pg.x_de = pg.d; pg.parcours = await sf(`projets/${encodeURIComponent(R.a)}/parcours`).catch(() => null); pg.x_histo = await sf(`projets/${encodeURIComponent(R.a)}/tests-historique`).catch(() => []); pg.x_suivis = l.some(x => x.tests?.echecs) ? await sf(`projets/${encodeURIComponent(R.a)}/tests-suivis`).catch(() => []) : []; if (pg !== page || R.c || onglet() !== 'executions') return; }
   const tous = page.x_liste; if (!tous.length) return poser('#g-corps', '<div class="carte vide avec-faucon">' + ERREURS.dessin('accueil', '0') + '<div>Aucune exécution. Valide le pipeline, puis lance-le avec ▶ en haut de la page : son résultat s’affichera ici, étape par étape.</div></div>');
   const envs = [...new Set(tous.map(x => x.environnement_nom).filter(Boolean))]; if (page.x_env && !envs.includes(page.x_env)) page.x_env = '';
   const l = tous.filter(x => !page.x_env || x.environnement_nom === page.x_env), juges = l.filter(x => ['reussi', 'echec'].includes(x.statut));
   poser('#g-corps', `${parcoursHtml(page.parcours)}${FANTAISIE.trophees(tous)}${envs.length > 1 ? `<div class="filtres" role="group" aria-label="Environnement">${bascule('g-x-env', '', 'Tous', tous.length, !page.x_env)}${envs.map(e => bascule('g-x-env', h(e), h(e), tous.filter(x => x.environnement_nom === e).length, page.x_env === e)).join('')}</div>` : ''}
-    ${verdictX(l, juges)}${juges.length > 1 ? tendance(juges) : ''}${suivisT(page.x_suivis || [])}${matrice(l)}`);
+    ${verdictX(l, juges)}${juges.length > 1 ? tendance(juges) : ''}${tendanceTests((page.x_histo || []).filter(x => !page.x_env || x.environnement === page.x_env), tous)}${suivisT(page.x_suivis || [])}${matrice(l)}`);
 }
 // Un test instable échoue puis réussit sur le même commit : le code n'y est pour rien, c'est le test (ou la machine) qu'il faut regarder.
 function suivisT(l) {
@@ -788,6 +794,14 @@ function tendance(juges) {
   const l = juges.slice(0, 40).reverse(), max = Math.max(1, ...l.map(temps_x));
   return `<section class="carte durees-x"><h3>Durée des exécutions</h3><div class="t-zone"><span class="t-max doux petit">${secondes(max)}</span><div class="t-barres">${l.map(x => `<a class="t-b" href="#projet/${h(R.a)}/executions/${x.id}" aria-label="n°${x.id}, ${NOM_X[x.statut]}, ${secondes(temps_x(x))}" data-b="n°${x.id} · ${h(x.environnement_nom || '')} · ${NOM_X[x.statut]} · ${secondes(temps_x(x))} · ${quand(x.debut)}"><i class="${CL_X[x.statut]}" data-h="${Math.max(6, 100 * temps_x(x) / max)}"></i></a>`).join('')}</div></div>
     <div class="t-legende doux petit"><span class="t-cle ok"></span>Réussie <span class="t-cle ko"></span>Échec <span class="t-sens">plus récente →</span></div></section>`;
+}
+// Nombre de tests joués à chaque exécution ; une exécution effacée garde sa barre, sans lien.
+function tendanceTests(lignes, gardees) {
+  const par = new Map(); for (const x of lignes) { const s = par.get(x.execution) || {...x, total:0, echecs:0, etapes:[]}; s.total += x.total; s.echecs += x.echecs; s.etapes.push(x); par.set(x.execution, s); }
+  const l = [...par.values()].slice(0, 60).reverse(), max = Math.max(1, ...l.map(x => x.total)), la = new Set(gardees.map(x => x.id)); if (l.length < 2) return '';
+  return `<section class="carte durees-x"><h3>Tests dans le temps</h3><div class="t-zone"><span class="t-max doux petit">${pluriel(max, 'test', 'tests')}</span><div class="t-barres">${l.map(x => { const dit = `n°${x.execution} · ${h(x.environnement)} · ${pluriel(x.total, 'test', 'tests')} · ${x.echecs ? pluriel(x.echecs, 'échec', 'échecs') : 'aucun échec'} · ${quand(x.quand)}`, barre = `<i class="${x.echecs ? 'ko' : 'ok'}" data-h="${Math.max(6, 100 * x.total / max)}"></i>`;
+    return la.has(x.execution) ? `<a class="t-b" href="#projet/${h(R.a)}/executions/${x.execution}" aria-label="${dit}" data-b="${dit}">${barre}</a>` : `<span class="t-b" role="img" aria-label="${dit}" data-b="${dit}">${barre}</span>`; }).join('')}</div></div>
+    <div class="t-legende doux petit"><span class="t-cle ok"></span>Sans échec <span class="t-cle ko"></span>Avec échec <span class="t-sens">plus récente →</span></div></section>`;
 }
 // Une ligne par exécution, une colonne par étape : on voit d'un coup d'œil laquelle casse, et laquelle ralentit.
 function matrice(l) {
@@ -830,16 +844,34 @@ function dessinerX() {
     <span class="actions"><a class="act" href="#projet/${h(R.a)}/executions">Toutes</a>${CLAIR.decouvre() ? '' : '<button class="act" data-a="g-clair">En clair</button>'}${x.a_approuver && peut('responsable') ? `<button class="act" data-a="g-accord" data-v="${x.id}">Refuser</button><button class="act fort" data-a="g-accord" data-v="${x.id}" data-oui="1">Accepter</button>` : ''}${!cours && x.revision && peut('contributeur') ? '<button class="act" data-a="g-rejouer">Rejouer ce commit…</button>' : ''}${cours ? (peut('contributeur') ? `<button class="act danger" data-a="g-arreter" data-v="${x.id}">Arrêter</button>` : '') : env && !env.obstacle && peut('contributeur') ? `<button class="act${x.statut === 'echec' ? ' fort' : ''}" data-a="g-relancer" title="Sur le dernier commit de ${h(x.branche)}">Relancer</button>` : ''}</span>
     ${cours && prevu && !x.a_approuver ? `<div class="bx-piste" role="progressbar" aria-label="Avancement estimé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(part)}"><i data-l="${part.toFixed(1)}"></i></div>` : ''}</section>`);
   const vagues = []; for (const e of x.etapes) { if (e.vague !== undefined && vagues.at(-1)?.[0].vague === e.vague) vagues.at(-1).push(e); else vagues.push([e]); }
-  const carteE = e => { const d = e.debut ? (e.fin || D.maintenant) - e.debut : null, p = x.prevu?.etapes[e.nom]; return `<button type="button" class="${e.statut === 'ignoree' || e.statut === 'en_attente' ? 'm-non' : cl_e(e)}" data-a="g-x-aller" data-v="${h(e.nom)}"${d === null ? ' disabled' : ''}>${etat(etat_e(e), e.toleree ? 'Échec toléré' : NOM_X[e.statut])}<b>${h(e.nom)}</b><span class="doux petit">${[d === null ? (p ? `habituel ${secondes(p)}` : '–') : secondes(d), e.essai && `essai n°${e.essai}`, e.accord && `accepté par ${h(e.accord)}`].filter(Boolean).join(' · ')}</span></button>`; };
+  const carteE = e => { const d = e.debut ? (e.fin || D.maintenant) - e.debut : null, p = x.prevu?.etapes[e.nom]; return `<button type="button" class="${e.statut === 'ignoree' || e.statut === 'en_attente' ? 'm-non' : cl_e(e)}" data-a="g-x-aller" data-v="${h(e.nom)}"${d === null ? ' disabled' : ''}>${etat(etat_e(e), e.toleree ? 'Échec toléré' : NOM_X[e.statut])}<b>${h(e.nom)}</b><span class="doux petit">${[d === null ? (p ? `habituel ${secondes(p)}` : '–') : secondes(d), e.essai && `essai n°${e.essai}`, e.accord && `accepté par ${h(e.accord)}`, e.tests && pluriel(e.tests.total, 'test', 'tests'), e.tests?.echecs && pluriel(e.tests.echecs, 'échec', 'échecs'), !e.tests?.echecs && h(e.raison || '')].filter(Boolean).join(' · ')}</span></button>`; };
   poser('#g-x-flux', `<ol class="flux-x" aria-label="Étapes">${vagues.map(v => `<li class="${v.every(e => e.statut === 'reussi' || e.toleree) ? 'ok' : ''}${v.length > 1 ? ' ensemble' : ''}">${v.length > 1 ? `<div role="group" aria-label="En même temps">${v.map(carteE).join('')}</div>` : carteE(v[0])}</li>`).join('')}</ol>`);
   const ts = x.tests; void lireChangements();
   poser('#g-x-cote', `${CLAIR.decouvre() ? clairHtml(racontee()) : ''}${x.pistes.length ? `<section class="carte pistes"><h3>Pistes</h3>${x.pistes.map(y => `<div><b>${h(y.titre)}</b><div>${h(y.conseil)}</div><code>${h(y.ligne)}</code></div>`).join('')}</section>` : ''}
     ${ts ? `<section class="carte tests-x"><h3>Tests</h3><div class="part" role="img" aria-label="${ts.reussis} réussis, ${ts.echecs} en échec, ${ts.ignores} ignorés">${[['ok', ts.reussis], ['ko', ts.echecs], ['neutre', ts.ignores]].filter(([, n]) => n).map(([k, n]) => `<i class="${k}" data-l="${Math.max(2, 100 * n / ts.total)}"></i>`).join('')}</div>
       <p><span class="ok">${pluriel(ts.reussis, 'réussi', 'réussis')}</span> · <span class="${ts.echecs ? 'ko' : 'doux'}">${ts.echecs} en échec</span> · <span class="doux">${pluriel(ts.ignores, 'ignoré', 'ignorés')} · ${secondes(ts.duree)}</span></p>
-      ${ts.liste.map(y => `<details><summary class="ko">${h(y.nom)}</summary><pre>${h(y.message || 'Sans message')}</pre></details>`).join('')}${ts.echecs > ts.liste.length ? `<p class="doux petit">et ${ts.echecs - ts.liste.length} de plus, dans le journal.</p>` : ''}</section>` : ''}
+      ${ts.etapes?.length > 1 ? `<ul class="tests-e">${ts.etapes.map(y => `<li><span>${h(y.nom || 'Étapes simultanées')}${NIVEAUX_T[y.niveau] ? `<span class="doux petit"> · ${NIVEAUX_T[y.niveau]}</span>` : ''}</span><span class="${y.echecs ? 'ko' : 'ok'}">${y.reussis}/${y.total}</span><span class="doux">${secondes(y.duree)}</span></li>`).join('')}</ul>` : ''}
+      ${ts.liste.map(y => `<details><summary class="ko">${h(y.nom)}</summary><pre>${h(y.message || 'Sans message')}</pre></details>`).join('')}${ts.echecs > ts.liste.length ? `<p class="doux petit">et ${ts.echecs - ts.liste.length} de plus, dans la liste complète.</p>` : ''}${ts.etapes ? '<div class="boutons gauche"><button type="button" class="act" data-a="g-tests">Voir tous les tests</button></div>' : ''}</section>` : ''}
+    ${x.preuves?.length ? `<section class="carte"><h3>Preuves de l’échec</h3><p class="doux petit">${peut('contributeur') ? 'Captures et traces. Les secrets n’y sont pas masqués : relis avant de partager.' : 'Réservées aux contributeurs du projet.'}</p>${peut('contributeur') ? x.preuves.map(a => `<a class="ligne" href="/api/sf/projets/${encodeURIComponent(R.a)}/executions/${x.id}/artefacts/${a.split('/').map(encodeURIComponent).join('/')}" download>${h(a.split('/').slice(2).join('/'))}</a>`).join('') : ''}</section>` : ''}
     ${changementsHtml(page.chg)}
     ${x.artefacts.length ? `<section class="carte"><h3>Artefacts</h3>${x.artefacts.map(a => `<a class="ligne" href="/api/sf/projets/${encodeURIComponent(R.a)}/executions/${x.id}/artefacts/${a.split('/').map(encodeURIComponent).join('/')}" download>${h(a)}</a>`).join('')}</section>` : ''}`);
 }
+// La liste complète des tests : lue à la demande, filtrée ici, et jamais plus de 300 lignes à l'écran.
+const CL_T = {reussi:['success', 'Réussi'], echec:['failure', 'Échec'], ignore:['skipped', 'Ignoré']};
+A['g-tests'] = async () => {
+  const x = page.x, r = await tenter(() => sf(`projets/${encodeURIComponent(R.a)}/executions/${x.id}/tests`)); if (!r) return;
+  const l = r.etapes.flatMap(e => e.tests.map(([nom, statut, t, message]) => ({etape: e.nom, nom, statut, t, message})));
+  const d = dialogue(`<div class="formulaire tous-t"><div class="tete"><h2>Tests de l’exécution n°${x.id}</h2><button type="button" class="act" data-a="g-fermer">Fermer</button></div>
+    <div class="cote"><label>Rechercher<input id="g-t-mot" autocomplete="off" spellcheck="false"></label><label>Résultat<select id="g-t-statut"><option value="">Tous</option>${opts(Object.entries(CL_T).map(([k, v]) => [k, v[1]]), '')}</select></label><label>Ordre<select id="g-t-ordre"><option value="">Échecs d’abord</option><option value="t">Les plus lents d’abord</option></select></label></div>
+    <p class="doux petit" id="g-t-n" aria-live="polite"></p><div class="cadre"><table><thead><tr><th>Résultat</th><th>Test</th><th class="n">Durée</th></tr></thead><tbody id="g-t-l"></tbody></table></div></div>`, 'fenetre');
+  const montrerT = () => {
+    const mot = $('#g-t-mot', d).value.toLowerCase(), s = $('#g-t-statut', d).value, v = l.filter(t => (!s || t.statut === s) && (!mot || `${t.nom} ${t.etape}`.toLowerCase().includes(mot)));
+    if ($('#g-t-ordre', d).value) v.sort((a, b) => b.t - a.t);
+    $('#g-t-n', d).textContent = `${pluriel(v.length, 'test', 'tests')}${v.length > 300 ? ', les 300 premiers sont affichés' : ''}${r.complet ? '' : '. Liste incomplète : trop de tests ou de rapports.'}`;
+    poser($('#g-t-l', d), v.slice(0, 300).map(t => `<tr><td class="fixe">${etat(...CL_T[t.statut])}</td><td>${h(t.nom || 'Sans nom')}<div class="doux petit">${h(t.etape)}</div>${t.message ? `<div class="ko petit">${h(t.message)}</div>` : ''}</td><td class="n">${t.t < 1 ? `${Math.round(t.t * 1000)} ms` : secondes(t.t)}</td></tr>`).join(''));
+  };
+  d.addEventListener('input', montrerT); montrerT();
+};
 // La même exécution, racontée à quelqu'un qui ne développe pas.
 const racontee = () => CLAIR.raconter(page.x, page.d.projet.nom, page.d.pipeline.etapes);
 const clairHtml = l => `<section class="carte clair-x"><h3>En clair</h3>${l.map(t => `<p>${h(t)}</p>`).join('')}<div class="boutons gauche"><button type="button" class="act" data-a="g-clair-copier">Copier ce résumé</button></div></section>`;

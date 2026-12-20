@@ -6,6 +6,8 @@ import re
 import tempfile
 import threading
 
+from . import bilans, resultats
+
 MAX_ESSAIS, MAX_DELAI, MAX_VAGUE = 5, 1440, 6
 PAUSE_ESSAI = 5  # secondes avant un nouvel essai : le temps qu'un réseau ou un service revienne
 ACCORD_HEURES = 12  # sans réponse passé ce délai, l'exécution est annulée
@@ -15,7 +17,7 @@ BRANCHE = re.compile(r"[\w][\w./+@#-]{0,199}")
 def options(e, rang):
     """Options d'une étape saisie, sans celles qui gardent leur valeur par défaut. ValueError si elles se contredisent."""
     ou = f"Étape {rang + 1}"
-    o = {k: True for k in ("parallele", "facultative", "toujours", "approbation") if e.get(k)}
+    o = {k: True for k in ("parallele", "facultative", "toujours", "approbation", "tests_exiges") if e.get(k)}
     for cle, maxi, nom in (("essais", MAX_ESSAIS, "nombre d'essais"), ("delai_min", MAX_DELAI, "délai en minutes")):
         brut = str(e.get(cle) or "").strip()
         if not brut:
@@ -24,6 +26,17 @@ def options(e, rang):
             raise ValueError(f"{ou} : {nom} entre 1 et {maxi}.")
         if cle != "essais" or int(brut) > 1:
             o[cle] = int(brut)
+    niveau = str(e.get("niveau") or "")
+    if niveau:
+        if niveau not in bilans.NIVEAUX:
+            raise ValueError(f"{ou} : niveau de tests attendu : {', '.join(bilans.NIVEAUX)}.")
+        if e.get("type") != "tester":
+            raise ValueError(f"{ou} : le niveau ne concerne qu'une étape de type Tests.")
+        o["niveau"] = niveau
+    for cle, nom, extension in (("rapports", "rapports de tests", ".xml"), ("preuves", "preuves", "")):
+        chemins = resultats.motifs(e.get(cle), f"{ou}, {nom}", extension)
+        if chemins:
+            o[cle] = chemins
     if o.get("parallele") and rang == 0:
         raise ValueError(f"{ou} : la première étape n'a pas de précédente avec laquelle se jouer.")
     if o.get("approbation") and o.get("parallele"):

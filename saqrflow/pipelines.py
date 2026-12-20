@@ -20,12 +20,13 @@ import threading
 import time
 
 from . import agents as ag
-from . import decouverte, diagnostic, fichier, modeles, moteur, resultats
+from . import bilans, decouverte, diagnostic, fichier, modeles, moteur, resultats
 from .comptes import Refus, exiger_projet, exiger_role
 
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 RESERVEES = {"SAQRFLOW_ENV", "SAQRFLOW_CIBLE", "SAQRFLOW_REVISION", "SAQRFLOW_PROJET", "SAQRFLOW_BRANCHE", "SAQRFLOW_EXECUTION", "PATH", "HOME"}
 MASQUE = "••••"
+PREUVES = "_preuves"  # sous-dossier des artefacts : captures et traces d'une étape en échec
 RESULTATS = {"reussi": "réussi", "echec": "échec", "annule": "annulé"}  # dernière ligne des journaux
 
 
@@ -408,6 +409,8 @@ class Pipelines:
         x = self._lisible(x)
         dossier = os.path.join(self.dossier_art, str(i))
         x["artefacts"] = sorted(os.path.relpath(os.path.join(r, f), dossier).replace(os.sep, "/") for r, _, fs in os.walk(dossier) for f in fs) if os.path.isdir(dossier) else []
+        x["preuves"] = [a for a in x["artefacts"] if a.startswith(PREUVES + "/")]
+        x["artefacts"] = [a for a in x["artefacts"] if not a.startswith(PREUVES + "/")]
         x["prevu"] = self._prevu(x) if x["statut"] in ("en_attente", "en_cours") else None
         x["pistes"] = diagnostic.pistes(self._fin_journal(i)) if x["statut"] == "echec" else []
         return x
@@ -450,13 +453,28 @@ class Pipelines:
                 continue
         return data.decode("utf-8", "replace")
 
-    def chemin_artefact(self, pid, i, rel):
+    def chemin_artefact(self, pid, i, rel, preuves=True):
+        """« preuves » faux : une capture ou une trace peut montrer un secret, elle n'est pas pour un simple observateur."""
         self.execution(pid, i)
         base = os.path.realpath(os.path.join(self.dossier_art, str(i)))
         f = os.path.realpath(os.path.join(base, *rel.split("/")))
         if not f.startswith(base + os.sep) or not os.path.isfile(f):
             raise KeyError("artefact")
+        if not preuves and os.path.relpath(f, base).split(os.sep)[0] == PREUVES:
+            raise Refus("Les captures et traces d'un échec sont réservées aux contributeurs du projet : elles peuvent montrer un secret.")
         return f
+
+    def tests(self, pid, i):
+        """Tous les tests d'une exécution, étape par étape."""
+        self.execution(pid, i)
+        return bilans.lire_detail(self._detail_tests(i))
+
+    def _detail_tests(self, i):
+        return os.path.join(self.dossier_exec, f"{i}.tests.json.gz")
+
+    def historique_tests(self, pid, limite=400):
+        """Résultats par étape, du plus récent au plus ancien, y compris pour des exécutions déjà effacées."""
+        return self.b.tous("SELECT execution, quand, environnement, etape, niveau, total, reussis, echecs, ignores, duree FROM bilans_tests WHERE projet = ? ORDER BY execution DESC, rowid LIMIT ?", pid, limite)
 
     @staticmethod
     def _lisible(x):
@@ -690,6 +708,7 @@ class Pipelines:
                     env = {**e["variables"], **choix["variables"], **secrets, "SAQRFLOW_ENV": e["nom"], "SAQRFLOW_CIBLE": e["cible"], "SAQRFLOW_REVISION": revision,
                            "SAQRFLOW_PROJET": p["cle"], "SAQRFLOW_BRANCHE": branche, "SAQRFLOW_EXECUTION": str(i)}
                     course = _Course(i, session, env, ecrire, changer, arret, lambda t: masquer(t, valeurs_secretes))
+                    collecte = bilans.Collecte(session, pl["etapes"], course.masquer, ecrire)
                     for vague in moteur.vagues(pl["etapes"]):
                         vague = [(s, par_id[s["id"]]) for s in vague if s["id"] in par_id]
                         # Après un échec, seules les étapes « toujours » se jouent encore ; après un arrêt demandé, plus aucune.
@@ -715,12 +734,14 @@ class Pipelines:
                                     et["statut"] = "ignoree"
                                 continue
                             place = self._attendre_place(arret, ecrire)
-                        rates = self._vague(course, jouees)
-                        if rates and statut == "reussi":
+                        causes = [f"Étape « {s['nom']} » : code {code}" for s, code in self._vague(course, jouees)] + self._controler_tests(course, collecte, jouees)
+                        if causes and statut == "reussi":
                             statut = "annule" if arret.is_set() else "echec"
-                            erreur = "Arrêtée à la demande." if arret.is_set() else " ; ".join(f"Étape « {s['nom']} » : code {code}" for s, code in rates)
-                    tests = resultats.lire(session.rapports(), lambda t: masquer(t, valeurs_secretes))
+                            erreur = "Arrêtée à la demande." if arret.is_set() else " ; ".join(causes)
+                    tests = collecte.resume()
                     if tests:
+                        collecte.ecrire_detail(self._detail_tests(i))
+                        self._garder_bilan(i, p, e, tests)
                         maj(tests=json.dumps(tests))
                         ecrire(f"\nTests : {tests['total']} joué(s), {tests['echecs']} en échec, {tests['ignores']} ignoré(s)\n")
                     if statut == "reussi" and pl.get("artefacts"):
@@ -818,6 +839,31 @@ class Pipelines:
             raise erreurs[0]
         return [(s, code) for (s, _et), code in zip(jouees, codes, strict=True) if code and (course.arret.is_set() or not s.get("facultative"))]
 
+    def _controler_tests(self, course, collecte, jouees):
+        """Rattache les résultats aux étapes de la vague, applique « tests exigés » et garde les preuves des échecs. Renvoie les échecs ajoutés."""
+        resumes, causes = collecte.relever([s for s, _et in jouees]), []
+        for s, et in jouees:
+            r = resumes.get(s["id"])
+            if r:
+                course.changer(et, tests={k: r[k] for k in bilans.COMPTES})
+            refus = bilans.refus(s, r) if et["statut"] == "reussi" and not course.arret.is_set() else ""
+            if refus:
+                course.changer(et, statut="echec", raison=refus, **({"toleree": True} if s.get("facultative") else {}))
+                course.ecrire(f"\n« {s['nom']} » exige des tests réussis : {refus}\n")
+                if not s.get("facultative"):
+                    causes.append(f"Étape « {s['nom']} » : {refus}")
+            if et["statut"] == "echec" and s.get("preuves"):
+                n = collecte.session.preuves(resultats.expressions(s["preuves"], s["dossier"]), os.path.join(self.dossier_art, str(course.i), PREUVES, s["id"]))
+                course.ecrire(f"\nPreuves de « {s['nom']} » : {n} fichier(s) gardé(s). Les secrets n'y sont pas masqués\n")
+        return causes
+
+    def _garder_bilan(self, i, p, e, tests):
+        maintenant = int(time.time())
+        for b in tests["etapes"]:
+            self.b.ecrire("INSERT INTO bilans_tests (projet, execution, quand, environnement, etape, niveau, total, reussis, echecs, ignores, duree) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                          p["id"], i, maintenant, e["nom"], b["nom"], b["niveau"], *(b[k] for k in bilans.COMPTES))
+        self.b.ecrire("DELETE FROM bilans_tests WHERE projet = ? AND quand < ?", p["id"], maintenant - int(self.r["pipelines"]["tests_jours"]) * 86400)
+
     def _jouer(self, course, s, et, ecrire):
         """Une étape et ses nouveaux essais. Renvoie le dernier code de sortie."""
         essais, delai = s.get("essais", 1), int(s.get("delai_min") or self.r["pipelines"]["delai_etape_min"]) * 60
@@ -877,8 +923,9 @@ class Pipelines:
         garder = int(self.r["pipelines"]["executions_gardees"])
         for x in self.b.tous("SELECT id FROM executions WHERE projet = ? AND statut NOT IN ('en_attente','en_cours') ORDER BY id DESC LIMIT -1 OFFSET ?", pid, garder):
             shutil.rmtree(os.path.join(self.dossier_art, str(x["id"])), ignore_errors=True)
-            with contextlib.suppress(FileNotFoundError):
-                os.remove(os.path.join(self.dossier_exec, f"{x['id']}.log"))
+            for f in (os.path.join(self.dossier_exec, f"{x['id']}.log"), self._detail_tests(x["id"])):
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(f)
             self.b.ecrire("DELETE FROM executions WHERE id = ?", x["id"])
 
 

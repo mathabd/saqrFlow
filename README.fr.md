@@ -55,6 +55,7 @@ Ce n’est pas non plus un outil d’automatisation générale comme n8n : son d
 | | |
 |---|---|
 | Installer, premier pipeline, agents, réglages | [English](docs/installation.md) · [Français](docs/installation.fr.md) · [العربية](docs/installation.ar.md) |
+| Le pipeline dans un fichier, comme un Jenkinsfile : tutoriel, clés, tests | [English](docs/pipeline-file.md) · [Français](docs/pipeline-file.fr.md) · [العربية](docs/pipeline-file.ar.md) |
 | Protection des comptes, secrets et exécutions | [Security](docs/security.md) (en anglais) |
 | Organisation du code | [Architecture](docs/architecture.md) (en anglais) |
 | Participer, traduire, signaler un problème | [Contributing](CONTRIBUTING.md) (en anglais) |

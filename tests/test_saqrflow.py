@@ -1130,7 +1130,7 @@ class Executions(Base):
             f.write('<testsuite><testcase name="v"/></testsuite>')
         os.utime(vieux, (0, 0))
         r = subprocess.run(["sh", "-c", resultats.commande_archive(marque)], cwd=d, capture_output=True, check=True)
-        self.assertEqual(resultats.lire(resultats.archive(r.stdout))["total"], 2)
+        self.assertEqual(resultats.lire(x[1] for x in resultats.archive(r.stdout))["total"], 2)
 
     def test_lancement_planifie(self):
         env, lundi = f"projets/{self.cle}/environnements", datetime.datetime(2026, 12, 14, 2, 30)

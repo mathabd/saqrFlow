@@ -385,13 +385,18 @@ class App:
         if c == ["tests-suivis"] and m == "GET":
             exiger_projet(self.base, u, pid, "observateur")
             return Reponse(200, self.pipelines.tests_suivis(pid))
-        if len(c) >= 2 and c[0] == "executions":
+        if c == ["tests-historique"] and m == "GET":
             exiger_projet(self.base, u, pid, "observateur")
+            return Reponse(200, self.pipelines.historique_tests(pid))
+        if len(c) >= 2 and c[0] == "executions":
+            role = exiger_projet(self.base, u, pid, "observateur")
             i = int(c[1])
             if len(c) == 2 and m == "GET":
                 return Reponse(200, self.pipelines.execution(pid, i))
             if c[2:] == ["journal"] and m == "GET":
                 return Reponse(200, self.pipelines.journal(pid, i, int(q.get("depuis", ["0"])[0])), "text/plain; charset=utf-8")
+            if c[2:] == ["tests"] and m == "GET":
+                return Reponse(200, self.pipelines.tests(pid, i))
             if c[2:] == ["changements"] and m == "GET":
                 return Reponse(200, self.pipelines.changements(pid, i))
             if c[2:] == ["accord"] and m == "POST":
@@ -403,7 +408,7 @@ class App:
                 self.pipelines.arreter(u, cle, i)
                 return Reponse(200, {"ok": True})
             if len(c) >= 4 and c[2] == "artefacts" and m == "GET":
-                f = self.pipelines.chemin_artefact(pid, i, "/".join(c[3:]))
+                f = self.pipelines.chemin_artefact(pid, i, "/".join(c[3:]), preuves=role != "observateur" and u["role"] != "lecteur")
                 with open(f, "rb") as h:
                     nom = os.path.basename(f).replace('"', "")
                     return Reponse(200, h.read(), "application/octet-stream", {"Content-Disposition": f'attachment; filename="{nom}"'})

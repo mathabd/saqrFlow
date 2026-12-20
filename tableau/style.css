@@ -308,3 +308,4 @@ a.chiffre{color:var(--texte)}a.chiffre:hover{text-decoration:none;border-color:v
 /* Langues : en arabe la page se lit de droite à gauche ; commandes, journaux, schémas et volière gardent leur sens. */
 .langues-porte{display:grid;place-items:center;margin-top:16px}[dir=rtl] :is(pre,code,kbd,svg,.j-corps,.j-barres,.t-barres,.v-ciel,.fil){direction:ltr}[dir=rtl] :is(pre,.j-corps){text-align:left}[dir=rtl] :is(code,kbd){unicode-bidi:isolate}[dir=rtl] :is(input,textarea){unicode-bidi:plaintext}[dir=rtl] .j-corps summary{direction:rtl;text-align:right}
 [dir=rtl] .passage>span[aria-hidden]{display:inline-block;transform:scaleX(-1)}[dir=rtl] aside{--hors:102%}
+.tests-e{list-style:none;margin:0 0 8px;padding:0}.tests-e li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:5px 0;border-top:1px solid var(--trait);overflow-wrap:anywhere}.tous-t td{overflow-wrap:anywhere;vertical-align:top}.tous-t .cadre{max-height:55vh;overflow:auto}

@@ -59,6 +59,7 @@ It is also not a general automation tool like n8n: it knows about code, tests an
 | | |
 |---|---|
 | Install, first pipeline, agents, settings | [English](docs/installation.md) · [Français](docs/installation.fr.md) · [العربية](docs/installation.ar.md) |
+| The pipeline as a file, like a Jenkinsfile: tutorial, every key, tests | [English](docs/pipeline-file.md) · [Français](docs/pipeline-file.fr.md) · [العربية](docs/pipeline-file.ar.md) |
 | How accounts, secrets and runs are protected | [Security](docs/security.md) |
 | How the code is organised | [Architecture](docs/architecture.md) |
 | Take part, translate, report a problem | [Contributing](CONTRIBUTING.md) |

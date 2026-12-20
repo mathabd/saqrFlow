@@ -23,6 +23,8 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 **Secrets.** Kept in `secrets.json` (mode 0600), outside the database and the repository. They are **not encrypted at rest**. The API only returns their names, and their exact value is masked in logs. A value such as `hote:NAME`, which reads a variable of the host, can only be set by an administrator.
 
+**Evidence of a failure.** Screenshots and traces are kept only if a step asks for it, within limits of number and size. Secrets cannot be masked in them: only the project's contributors can download them.
+
 **Web page.** Strict content security policy, no external script, font or image. Actions need a header that another site cannot add, and unexpected host names are refused (DNS rebinding).
 
 **Detection.** Reads files tracked by Git and runs nothing. `.env` files are not read.

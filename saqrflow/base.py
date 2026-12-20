@@ -117,6 +117,14 @@ MIGRATIONS = [
     ALTER TABLE pipelines ADD COLUMN fichier_vu TEXT NOT NULL DEFAULT '';
     CREATE TABLE preferences (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
     """,
+    # 9 : tests par étape, gardés plus longtemps que les exécutions (pas de lien vers elles : elles sont effacées avant)
+    """
+    CREATE TABLE bilans_tests (
+        projet INTEGER NOT NULL REFERENCES projets(id) ON DELETE CASCADE, execution INTEGER NOT NULL, quand INTEGER NOT NULL,
+        environnement TEXT NOT NULL DEFAULT '', etape TEXT NOT NULL DEFAULT '', niveau TEXT NOT NULL DEFAULT '',
+        total INTEGER NOT NULL, reussis INTEGER NOT NULL, echecs INTEGER NOT NULL, ignores INTEGER NOT NULL, duree REAL NOT NULL);
+    CREATE INDEX bilans_tests_projet ON bilans_tests(projet, execution);
+    """,
 ]
 # Écritures qui changent ce que les pages montrent. Ni « agents » ni « sessions » : lire une page les modifie, elle se relirait sans fin.
 VISIBLES = re.compile(r"\s*(?:INSERT INTO|UPDATE|DELETE FROM)\s+(?:projets|membres|taches|pipelines|environnements|executions|locaux)\b")
