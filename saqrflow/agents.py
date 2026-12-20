@@ -155,9 +155,12 @@ def _deposer(source, destination, chemin):
 class Session:
     """Une exécution sur un agent : préparer les fichiers, lancer les étapes, récupérer les artefacts, nettoyer."""
 
-    def __init__(self, agent, source, ident, image="", travail_distant="saqrflow-travail"):
+    def __init__(self, agent, source, ident, image="", travail_distant="saqrflow-travail", images=()):
+        """« images » : celles que demandent certaines étapes. Sur un agent docker, chacune a son conteneur ; tous partagent les fichiers."""
         self.a, self.source, self.ident, self.image = agent, source, ident, image
         self.conteneur = f"saqrflow-{ident}"
+        principale, *autres = dict.fromkeys(x for x in (agent.get("image") or image, *images) if x) or [""]
+        self.conteneurs = {principale: self.conteneur, **{x: f"{self.conteneur}.{n}" for n, x in enumerate(autres, 2)}}
         self.distant = f"{(agent.get('dossier') or travail_distant).rstrip('/')}/{ident}"
         self.processus, self.marque = None, None
 
@@ -230,17 +233,19 @@ class Session:
             if p.returncode:
                 raise RuntimeError(f"Copie impossible : {p.stderr.strip()[-300:]}")
         elif t == "docker":
-            img = self.a.get("image") or self.image
-            if not img or not IMAGE.match(img):
+            if not all(IMAGE.match(x) for x in self.conteneurs):
                 raise RuntimeError("Image Docker absente ou invalide.")
-            ecrire(f"Conteneur {self.conteneur} à partir de {img}\n")
-            for cmd in (["docker", "create", "--name", self.conteneur, "--entrypoint", "sh", "-w", "/travail", img, "-c", "sleep 86400"],
-                        ["docker", "cp", f"{self.source}{os.sep}.", f"{self.conteneur}:/travail"], ["docker", "start", self.conteneur]):
-                p = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=1800)
-                if p.returncode:
-                    raise RuntimeError(f"Docker : {p.stderr.strip()[-300:]}")
+            for img, nom in self.conteneurs.items():
+                ecrire(f"Conteneur {nom} à partir de {img}\n")
+                premier = nom == self.conteneur
+                partage = [] if len(self.conteneurs) == 1 else ["-v", "/travail"] if premier else ["--volumes-from", self.conteneur]
+                copie = [["docker", "cp", f"{self.source}{os.sep}.", f"{nom}:/travail"]] if premier else []
+                for cmd in (["docker", "create", "--name", nom, *partage, "--entrypoint", "sh", "-w", "/travail", img, "-c", "sleep 86400"], *copie, ["docker", "start", nom]):
+                    p = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=1800)
+                    if p.returncode:
+                        raise RuntimeError(f"Docker : {p.stderr.strip()[-300:]}")
 
-    def commande(self, commande, dossier, env):
+    def commande(self, commande, dossier, env, image=""):
         """Processus qui exécute une étape ; renvoie (argv, entrée, environnement, cwd)."""
         t = self.a["type"]
         if t == "local":
@@ -253,7 +258,7 @@ class Session:
         argv = ["docker", "exec", "-i", "-w", "/travail" + ("/" + dossier if dossier else "")]
         for k in env:
             argv += ["-e", k]
-        return argv + [self.conteneur, "sh", "-c", commande], None, {**os.environ, **env}, None
+        return argv + [self.conteneurs.get(image, self.conteneur), "sh", "-c", commande], None, {**os.environ, **env}, None
 
     def recuperer(self, motifs, destination, ecrire):
         """Copie les fichiers qui correspondent aux motifs (glob, ** permis) dans destination."""
@@ -297,7 +302,7 @@ class Session:
             if t == "ssh":
                 subprocess.run(["ssh", "-o", "BatchMode=yes", self.a["adresse"], f"rm -rf {shlex.quote(self.distant)}"], check=False, capture_output=True, timeout=120)
             elif t == "docker":
-                subprocess.run(["docker", "rm", "-f", self.conteneur], check=False, capture_output=True, timeout=120)
+                subprocess.run(["docker", "rm", "-f", "-v", *reversed(self.conteneurs.values())], check=False, capture_output=True, timeout=120)
         except (OSError, subprocess.SubprocessError):
             pass
 

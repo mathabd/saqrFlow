@@ -2159,5 +2159,11 @@
 "couverture d’au moins {} %": "coverage of at least {}%",
 "mesure la couverture": "measures coverage",
 "Même commit que": "Same commit as",
-". Un résultat différent vient du pipeline s’il a été modifié, de la machine, d’une variable ou d’un test instable.": ". A different result comes from the pipeline if it was changed, from the machine, from a variable or from a flaky test."
+". Un résultat différent vient du pipeline s’il a été modifié, de la machine, d’une variable ou d’un test instable.": ". A different result comes from the pipeline if it was changed, from the machine, from a variable or from a flaky test.",
+"Images Docker des étapes ignorées : cet agent n’est pas de type Docker": "Docker images of the steps ignored: this agent is not a Docker agent",
+"{} : image Docker invalide.": "{}: invalid Docker image.",
+"Image Docker de l’étape": "Docker image of the step",
+"celle du pipeline": "the pipeline’s",
+"Pour un agent Docker seulement. Les fichiers restent partagés entre les étapes.": "For a Docker agent only. Files stay shared between steps.",
+"image {}": "image {}"
 }

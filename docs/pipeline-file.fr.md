@@ -109,7 +109,7 @@ Il sert dès la détection suivante, sans redémarrage. Un fichier du même nom 
 | `actif` | `false` propose l'étape inactive |
 | `note` | conseil affiché à côté de l'outil |
 | `[detection]` | `fichiers`, `dependances` (de `package.json`) ou `[detection.textes]` (fichier = expression régulière) ; un seul suffit |
-| `[execution]` | `commande`, obligatoire |
+| `[execution]` | `commande`, obligatoire ; `image`, image Docker de l'étape |
 | `[rapports]` | `tests` (fichiers JUnit), `preuves`, `exiges`, `couverture` |
 
 Les outils fournis sont dans `saqrflow/outils` : ils servent de modèles. Ces fichiers proposent des commandes à exécuter : seule la personne qui administre la machine doit pouvoir écrire dans ce dossier.
@@ -149,6 +149,33 @@ Pour Maven, le projet doit déjà configurer `jacoco-maven-plugin` avec son obje
 Formats lus : LCOV, Cobertura et JaCoCo (XML), 20 Mo au plus par rapport. Le taux compte les lignes et s'arrondit vers le bas.
 S'il y a plusieurs rapports, leurs lignes s'additionnent : indiques-en un par module, pas deux sur le même code.
 
+## Une image Docker par étape
+
+```toml
+image = "maven:3-eclipse-temurin-21"
+
+[[etapes]]
+type = "compiler"
+nom = "Backend"
+dossier = "backend"
+commande = "mvn -B package"
+
+[[etapes]]
+type = "compiler"
+nom = "Frontend"
+dossier = "frontend"
+image = "node:22"
+commande = "npm ci && npm run build"
+```
+
+Sur un agent Docker, l'étape « Frontend » se joue dans `node:22`, les autres dans l'image du pipeline.
+Les fichiers du projet sont partagés : une étape voit ce que les précédentes ont produit. Le reste ne l'est pas, par exemple un outil installé dans `/usr`.
+
+- Deux étapes de même image partagent le même conteneur. Tous sont supprimés à la fin.
+- L'image doit contenir `sh` et travailler avec l'utilisateur root, sinon elle ne peut pas écrire dans les fichiers partagés.
+- L'image d'une étape passe avant celle de l'agent. Un agent local ou SSH l'ignore et le dit dans le journal.
+- Une seule image suffit ? Garde-la : chaque image de plus se télécharge et prend de la place.
+
 ## Toutes les clés
 
 ### En haut du fichier
@@ -172,6 +199,7 @@ S'il y a plusieurs rapports, leurs lignes s'additionnent : indiques-en un par mo
 | `environnements` | `["recette", "production"]` | ne la joue que sur ces environnements |
 | `branches` | `["main", "release/*"]` | ne la joue que sur ces branches ; `*` s'arrête au `/`, `**` le traverse |
 | `declencheurs` | `["manuel", "commit", "planifie"]` | ne la joue que pour ces lancements ; tous par défaut |
+| `image` | `"node:22"` | image Docker de cette étape, sur un agent Docker ; celle du pipeline par défaut |
 | `parallele` | `true` | en même temps que la précédente |
 | `approbation` | `true` | attend l'accord d'un responsable |
 | `facultative` | `true` | son échec est signalé, sans arrêter le pipeline |

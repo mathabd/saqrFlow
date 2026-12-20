@@ -2159,5 +2159,11 @@
 "couverture d’au moins {} %": "تغطية لا تقل عن {}%",
 "mesure la couverture": "تقيس التغطية",
 "Même commit que": "الإيداع نفسه مثل",
-". Un résultat différent vient du pipeline s’il a été modifié, de la machine, d’une variable ou d’un test instable.": ". يأتي الاختلاف في النتيجة من خط الأنابيب إن عُدّل، أو من الجهاز، أو من متغير، أو من اختبار غير مستقر."
+". Un résultat différent vient du pipeline s’il a été modifié, de la machine, d’une variable ou d’un test instable.": ". يأتي الاختلاف في النتيجة من خط الأنابيب إن عُدّل، أو من الجهاز، أو من متغير، أو من اختبار غير مستقر.",
+"Images Docker des étapes ignorées : cet agent n’est pas de type Docker": "تم تجاهل صور Docker للخطوات: هذا الوكيل ليس من نوع Docker",
+"{} : image Docker invalide.": "{}: صورة Docker غير صالحة.",
+"Image Docker de l’étape": "صورة Docker للخطوة",
+"celle du pipeline": "صورة خط الأنابيب",
+"Pour un agent Docker seulement. Les fichiers restent partagés entre les étapes.": "لوكيل Docker فقط. تبقى الملفات مشتركة بين الخطوات.",
+"image {}": "الصورة {}"
 }

@@ -103,7 +103,7 @@ Save it as `phpunit.toml` in the `outils` subfolder of the data folder (`python3
 | `actif` | `false` suggests the step as inactive |
 | `note` | advice shown next to the tool |
 | `[detection]` | `fichiers` (files), `dependances` (from `package.json`) or `[detection.textes]` (file = regular expression); one is enough |
-| `[execution]` | `commande`, required |
+| `[execution]` | `commande`, required; `image`, Docker image of the step |
 | `[rapports]` | `tests` (JUnit files), `preuves` (evidence), `exiges` (require passing tests), `couverture` (coverage) |
 
 The built-in tools are in `saqrflow/outils` and can serve as examples. These files suggest commands to run: only the person who administers the machine should be able to write in this folder.
@@ -140,6 +140,32 @@ The first step fails below 80% of lines covered, or if the coverage report is mi
 
 For Maven, the project must already configure `jacoco-maven-plugin` with its `prepare-agent` goal. Formats read: LCOV, Cobertura and JaCoCo (XML), 20 MB at most per report. The rate counts lines and is rounded down. With several reports, their lines are added up: give one per module, not two for the same code.
 
+## One Docker image per step
+
+```toml
+image = "maven:3-eclipse-temurin-21"
+
+[[etapes]]
+type = "compiler"
+nom = "Backend"
+dossier = "backend"
+commande = "mvn -B package"
+
+[[etapes]]
+type = "compiler"
+nom = "Frontend"
+dossier = "frontend"
+image = "node:22"
+commande = "npm ci && npm run build"
+```
+
+On a Docker agent, the “Frontend” step runs in `node:22` and the others in the pipeline's image. The project's files are shared: a step sees what the previous ones produced. Everything else is not, for example a tool installed in `/usr`.
+
+- Two steps with the same image share the same container. All are removed at the end.
+- The image must contain `sh` and work as the root user, otherwise it cannot write to the shared files.
+- A step's image takes precedence over the agent's. A local or SSH agent ignores it and says so in the log.
+- Is one image enough? Keep it: each extra image is downloaded and takes up space.
+
 ## Every key
 
 ### At the top of the file
@@ -163,6 +189,7 @@ For Maven, the project must already configure `jacoco-maven-plugin` with its `pr
 | `environnements` | `["staging", "production"]` | only play it on these environments |
 | `branches` | `["main", "release/*"]` | only runs on these branches; `*` stops at `/`, `**` goes through it |
 | `declencheurs` | `["manuel", "commit", "planifie"]` | only runs for these triggers: on demand, new commit, scheduled; all by default |
+| `image` | `"node:22"` | Docker image of this step, on a Docker agent; the pipeline's by default |
 | `parallele` | `true` | at the same time as the previous step |
 | `approbation` | `true` | waits for an owner's approval |
 | `facultative` | `true` | its failure is reported without stopping the pipeline |
