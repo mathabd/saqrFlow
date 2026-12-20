@@ -19,7 +19,8 @@ class Fichier(unittest.TestCase):
         pl = {"image": "node:22", "artefacts": "dist/**", "outils": {"node": "22", "c++": ""}, "etapes": [
             {**ETAPE, "id": "e1", "nom": 'Guillemets " et \\ antislash', "commande": "echo 'é' \"$X\"\nprintf 'a\\tb'\n\n\nfin \\"},
             {**ETAPE, "commande": "echo '''trois'''\nsuite", "actif": False, "environnements": ["recette", "production"], "parallele": True, "essais": 3, "delai_min": 10},
-            {**ETAPE, "commande": "a\r\nb\x7f\x01", "facultative": True, "toujours": True}, {**ETAPE, "commande": "\nligne vide d'abord", "approbation": True}]}
+            {**ETAPE, "commande": "a\r\nb\x7f\x01", "facultative": True, "toujours": True}, {**ETAPE, "commande": "\nligne vide d'abord", "approbation": True},
+            {**ETAPE, "niveau": "e2e", "rapports": "out/*.xml", "preuves": "test-results/** traces/*.zip", "tests_exiges": True}]}
         lu = fichier.lire(fichier.ecrire(pl))
         for voulu, trouve in zip(pl["etapes"], lu["etapes"], strict=True):
             for k in fichier.CLES_ETAPE:

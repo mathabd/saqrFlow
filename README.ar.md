@@ -66,6 +66,7 @@ docker compose exec saqrflow python -m saqrflow first-account admin
 | | |
 |---|---|
 | التثبيت وأول خط أنابيب والوكلاء والإعدادات | [English](docs/installation.md) · [Français](docs/installation.fr.md) · [العربية](docs/installation.ar.md) |
+| خط الأنابيب في ملف، مثل Jenkinsfile: درس عملي والمفاتيح والاختبارات | [English](docs/pipeline-file.md) · [Français](docs/pipeline-file.fr.md) · [العربية](docs/pipeline-file.ar.md) |
 | حماية الحسابات والأسرار والتنفيذ | [Security](docs/security.md) (بالإنجليزية) |
 | تنظيم الشيفرة | [Architecture](docs/architecture.md) (بالإنجليزية) |
 | المشاركة والترجمة والإبلاغ عن مشكلة | [Contributing](CONTRIBUTING.md) (بالإنجليزية) |

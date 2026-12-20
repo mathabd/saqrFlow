@@ -1,0 +1,197 @@
+# Describe your pipeline in a file: `.saqrflow.toml`
+
+**English** · [Français](pipeline-file.fr.md) · [العربية](pipeline-file.ar.md)
+
+`.saqrflow.toml` plays the part of a Jenkinsfile: it describes the steps of the pipeline, lives at the root of the project and is reviewed with the code.
+It is **optional**: everything in it can also be set in the **Pipeline** tab.
+
+The format is TOML, a simple configuration format. Your logic goes in `commande`, as shell, and runs on the agent. The file itself runs nothing on the SaqrFlow server. Key names are in French, the language of the code; the tables below explain each one.
+
+## Tutorial: a first pipeline with tests
+
+**1. Create `.saqrflow.toml` at the root of the project.** Example for a Node.js project with Vitest and Playwright:
+
+```toml
+image = "node:22"          # only used by a Docker agent
+
+[outils]
+node = "22"                # minimum version expected on the agent
+
+[[etapes]]
+type = "compiler"
+nom = "Dependencies"
+commande = "npm ci"
+
+[[etapes]]
+type = "tester"
+nom = "Unit tests"
+niveau = "unitaires"
+commande = "npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/unit.xml"
+rapports = "reports/unit.xml"
+tests_exiges = true
+
+[[etapes]]
+type = "tester"
+nom = "Browser journeys"
+niveau = "e2e"
+commande = '''
+npx playwright install chromium
+PLAYWRIGHT_JUNIT_OUTPUT_FILE=reports/e2e.xml npx playwright test --reporter=list,junit
+'''
+rapports = "reports/e2e.xml"
+preuves = "test-results/**"
+tests_exiges = true
+essais = 2
+delai_min = 20
+
+[[etapes]]
+type = "deployer"
+nom = "Deploy"
+commande = "./deploy.sh"
+environnements = ["production"]
+approbation = true
+```
+
+**2. Commit it** on the project's main branch.
+
+**3. Approve it.** In the **Pipeline** tab, SaqrFlow shows what the file would change. Review it, then approve the version from the repository. Nothing runs before an owner has approved it.
+
+**4. Run it** with ▶. In the run, the **Tests** card gives the results of each step; **See all tests** opens the full list. After a failure, screenshots and traces are under **Evidence of the failure**.
+
+**5. Change it whenever you like.** After a commit that changes it, the approved version keeps running and an alert asks you to review the new one.
+
+Already have a pipeline in SaqrFlow? In the Pipeline tab, **Copy** or **Download** writes the file for you. Save it as `.saqrflow.toml`.
+
+## Every key
+
+### At the top of the file
+
+| Key | Role |
+|---|---|
+| `image` | Docker image, for Docker agents |
+| `artefacts` | files to keep after a success, separated by spaces |
+| `[outils]` | minimum versions expected on the agent, one per line: `java = "21"` |
+| `[[etapes]]` | a step; steps are played in the order of the file |
+
+### In a step
+
+| Key | Value | Role |
+|---|---|---|
+| `type` | `compiler` (build), `tester` (test), `analyser` (analysis), `empaqueter` (package), `deployer` (deploy), `autre` (other) | required |
+| `nom` | text | required: the name of the step |
+| `commande` | shell; several lines between `'''` | required. An exit code other than 0 is a failure |
+| `dossier` | relative path | where to run the command; the root by default |
+| `actif` | `false` | keeps the step without playing it |
+| `environnements` | `["staging", "production"]` | only play it on these environments |
+| `parallele` | `true` | at the same time as the previous step |
+| `approbation` | `true` | waits for an owner's approval |
+| `facultative` | `true` | its failure is reported without stopping the pipeline |
+| `toujours` | `true` | played even after a failure |
+| `essais` | 1 to 5 | tries again if the command fails |
+| `delai_min` | 1 to 1440 | time limit, in minutes |
+
+### For tests
+
+| Key | Value | Role |
+|---|---|---|
+| `niveau` | `unitaires` (unit), `integration`, `fonctionnels` (functional), `e2e` | separates the results; only with `type = "tester"` |
+| `rapports` | `"reports/*.xml"` | JUnit files to read, from `dossier`. Without it, SaqrFlow looks for the usual names (`TEST-*.xml`, `*junit*.xml`, folders `surefire-reports`, `failsafe-reports`, `test-results`, `test-reports`) |
+| `tests_exiges` | `true` | the step fails if a test failed **or if no test was run**, even when the command ends well |
+| `preuves` | `"test-results/**"` | files kept if the step fails: screenshots, traces, videos |
+
+In `rapports` and `preuves`, separate paths with spaces. `*` replaces part of a name, `**` goes through folders.
+
+## Block, or only report
+
+| What you want | What to write |
+|---|---|
+| Stop if the command fails | nothing, this is the normal behaviour |
+| Also stop if a test fails silently, or if none was run | `tests_exiges = true` |
+| Report the failure and carry on | `facultative = true` |
+
+`essais` only tries again when the command itself fails, not when `tests_exiges` refuses the result.
+
+## Commands ready to copy
+
+| Tool | `commande` | `rapports` |
+|---|---|---|
+| Maven, unit | `mvn -B test` | not needed |
+| Maven, unit and integration | `mvn -B verify` | not needed |
+| Gradle | `./gradlew test` | not needed |
+| pytest | `python -m pytest --junitxml=reports/pytest.xml` | `reports/pytest.xml` |
+| Vitest | `npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml` | `reports/vitest.xml` |
+| Playwright | `PLAYWRIGHT_JUNIT_OUTPUT_FILE=reports/e2e.xml npx playwright test --reporter=list,junit` | `reports/e2e.xml` |
+| Cypress | `npx cypress run --reporter junit --reporter-options "mochaFile=reports/cypress-[hash].xml"` | `reports/*.xml` |
+| Node.js | `mkdir -p reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reports/node.xml` | `reports/node.xml` |
+
+For Maven, `verify` only runs integration tests if the project has set up the Failsafe plugin. Any other tool works if it can write a JUnit report.
+
+## Example: Java backend and frontend in one repository
+
+```toml
+[[etapes]]
+type = "tester"
+nom = "Backend"
+niveau = "integration"
+dossier = "backend"
+commande = "./mvnw -B verify"
+tests_exiges = true
+
+[[etapes]]
+type = "tester"
+nom = "Frontend"
+niveau = "unitaires"
+dossier = "frontend"
+commande = '''
+npm ci
+npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml
+'''
+rapports = "reports/vitest.xml"
+tests_exiges = true
+parallele = true
+```
+
+## Example: report without blocking
+
+```toml
+[[etapes]]
+type = "tester"
+nom = "Unit tests"
+niveau = "unitaires"
+commande = "python -m pytest --junitxml=reports/pytest.xml"
+rapports = "reports/pytest.xml"
+tests_exiges = true
+
+[[etapes]]
+type = "tester"
+nom = "Slow journeys"
+niveau = "e2e"
+commande = "./journeys.sh"
+facultative = true
+
+[[etapes]]
+type = "autre"
+nom = "Clean up"
+commande = "rm -rf tmp"
+toujours = true
+```
+
+## Variables you can use
+
+`SAQRFLOW_ENV`, `SAQRFLOW_CIBLE` (deployment target), `SAQRFLOW_BRANCHE`, `SAQRFLOW_REVISION`, `SAQRFLOW_PROJET`, `SAQRFLOW_EXECUTION` (run number), and the variables and secrets of the chosen environment. **Never write a secret in this file**: add it in the **Environments** tab, then use `$ITS_NAME` in the command.
+
+## What is kept
+
+- Logs, list of tests, artifacts and evidence: for the project's latest runs (50, setting `pipelines.executions_gardees`).
+- Number of tests and failures per step: one year (setting `pipelines.tests_jours`).
+- Evidence: 200 files and 100 MB at most per step. Secrets are **not** masked in it, so only the project's contributors can open it.
+
+## Troubleshooting
+
+| What you see | Cause |
+|---|---|
+| A key is not known | a typo, or a SaqrFlow version too old for this key |
+| “no test was run” | the tool wrote no report, or `rapports` points to the wrong place. The path starts from `dossier` |
+| “is not a relative path to a .xml file” | only JUnit reports in `.xml` are read |
+| No evidence kept with Playwright | `test-results` is created next to `package.json`, not always next to its configuration |
+| The pipeline did not change after my commit | the new version is waiting for a review in the Pipeline tab |

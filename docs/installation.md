@@ -53,6 +53,8 @@ Then set `hotes = "saqrflow.example.org"` and `https = true` in `saqrflow.toml`.
 
 Test results appear when a step writes a JUnit report; Maven, Gradle and the pytest templates do it already.
 
+To keep the pipeline with the code and describe each level of tests, follow the [`.saqrflow.toml` guide](pipeline-file.md).
+
 Steps receive these variables, plus those of the environment:
 
 | Variable | Content |
@@ -92,6 +94,7 @@ Inside a project: **owner** (settings, pipeline, protected environments, members
 | `pipelines.paralleles` | runs at the same time | `2` |
 | `pipelines.delai_etape_min` | time limit of a step, in minutes | `60` |
 | `pipelines.executions_gardees` | runs kept per project | `50` |
+| `pipelines.tests_jours` | days the test history is kept | `365` |
 | `pipelines.local_pour_tous` | members may use the local agent | `false` |
 | `integrations.docker`, `.github`, `.notifications` | `auto`, `yes`, `no` | `auto` |
 

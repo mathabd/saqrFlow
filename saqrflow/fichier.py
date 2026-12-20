@@ -13,8 +13,9 @@ import tomllib
 NOM = ".saqrflow.toml"
 TAILLE_MAX = 200_000
 CLES = {"artefacts", "image", "outils", "etapes"}
-CLES_ETAPE = ("type", "nom", "commande", "dossier", "environnements", "actif", "parallele", "approbation", "facultative", "toujours", "essais", "delai_min")
-BOOLEENS, ENTIERS = {"actif", "parallele", "approbation", "facultative", "toujours"}, {"essais", "delai_min"}
+CLES_ETAPE = ("type", "nom", "commande", "dossier", "environnements", "actif", "parallele", "approbation", "facultative", "toujours", "essais", "delai_min",
+              "niveau", "rapports", "preuves", "tests_exiges")
+BOOLEENS, ENTIERS = {"actif", "parallele", "approbation", "facultative", "toujours", "tests_exiges"}, {"essais", "delai_min"}
 ENTETE = "# Pipeline de ce projet, lu par SaqrFlow. Après une modification, un responsable la relit et la valide."
 
 

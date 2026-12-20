@@ -71,6 +71,8 @@ saqrflow.example.org {
 
 تظهر نتائج الاختبارات عندما تكتب إحدى الخطوات تقرير JUnit، وهذا ما تفعله Maven وGradle وقوالب pytest مسبقًا.
 
+لحفظ خط الأنابيب مع الشيفرة ووصف كل مستوى من الاختبارات، اتبع [دليل `.saqrflow.toml`](pipeline-file.ar.md).
+
 تتلقى الخطوات هذه المتغيرات إضافة إلى متغيرات البيئة:
 
 | المتغير | المحتوى |
@@ -110,6 +112,7 @@ saqrflow.example.org {
 | `pipelines.paralleles` | عدد عمليات التنفيذ المتزامنة | `2` |
 | `pipelines.delai_etape_min` | مهلة الخطوة بالدقائق | `60` |
 | `pipelines.executions_gardees` | عمليات التنفيذ المحفوظة لكل مشروع | `50` |
+| `pipelines.tests_jours` | عدد أيام حفظ تاريخ الاختبارات | `365` |
 | `pipelines.local_pour_tous` | السماح للأعضاء بالوكيل المحلي | `false` |
 | `integrations.docker`، <code dir="ltr">.github</code>، <code dir="ltr">.notifications</code> | `auto` أو `yes` أو `no` | `auto` |
 

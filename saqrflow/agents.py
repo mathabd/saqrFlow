@@ -15,6 +15,8 @@ import re
 import shlex
 import shutil
 import subprocess
+import tarfile
+import tempfile
 import time
 
 from . import resultats
@@ -139,6 +141,16 @@ def chemins_surs(noms):
     return [n for n in noms if n and not re.match(r"[/\\~]|[A-Za-z]:", n) and ".." not in re.split(r"[/\\]", n)]
 
 
+PREUVES, PREUVES_OCTETS = 200, 100_000_000  # par étape
+
+
+def _deposer(source, destination, chemin):
+    cible = os.path.join(destination, *(x for x in chemin.split("/") if x != "."))
+    os.makedirs(os.path.dirname(cible), exist_ok=True)
+    with open(cible, "wb") as f:
+        shutil.copyfileobj(source, f)
+
+
 # --- Exécution ----------------------------------------------------------------
 class Session:
     """Une exécution sur un agent : préparer les fichiers, lancer les étapes, récupérer les artefacts, nettoyer."""
@@ -155,7 +167,7 @@ class Session:
             argv = ["ssh", "-o", "BatchMode=yes", self.a["adresse"], f"cd {shlex.quote(self.distant)} && {commande}"]
         else:
             argv = ["docker", "exec", "-w", "/travail", self.conteneur, "sh", "-c", commande]
-        return subprocess.run(argv, check=False, capture_output=True, timeout=120, **k)
+        return subprocess.run(argv, check=False, **{"capture_output": True, "timeout": 120, **k})
 
     def marquer(self):
         """Note le début des étapes : seuls les rapports de tests écrits ensuite comptent."""
@@ -166,16 +178,46 @@ class Session:
         else:
             self.marque = ".saqrflow-marque"  # dans la copie de travail, supprimée avec elle
             with contextlib.suppress(OSError, subprocess.SubprocessError):
-                self._distante(f"touch {self.marque}")
+                # BusyBox (images Alpine) compare les dates à la seconde : un rapport écrit dans la même seconde passerait pour ancien.
+                self._distante(f"touch {self.marque}; if find --help 2>&1 | grep -qi busybox; then sleep 1; fi")
 
-    def rapports(self):
-        """Contenu des rapports de tests de cette exécution ; rien si l'agent ne répond plus."""
-        if self.a["type"] == "local":
-            return list(resultats.locaux(self.source, os.stat(self.marque).st_mtime_ns))
+    def rapports(self, exprs=()):
+        """([(chemin, contenu, date)] des rapports de tests de cette exécution, sont-ils tous là) ; rien si l'agent ne répond plus."""
         try:
-            return list(resultats.archive(self._distante(resultats.commande_archive(self.marque)).stdout))
+            if self.a["type"] == "local":
+                l = list(resultats.locaux(self.source, os.stat(self.marque).st_mtime_ns, exprs))
+                return l, len(l) < resultats.FICHIERS and sum(len(o) for _, o, _ in l) < resultats.TOTAL
+            brut = self._distante(resultats.commande_archive(self.marque, exprs)).stdout
+            l = list(resultats.archive(brut))
+            return l, len(l) < resultats.FICHIERS and len(brut) < resultats.TOTAL
         except (OSError, subprocess.SubprocessError):
-            return []
+            return [], True
+
+    def preuves(self, exprs, destination):
+        """Copie les fichiers récents qui aident à comprendre un échec (captures, traces). Renvoie leur nombre, borné comme leur taille."""
+        n = 0
+        with contextlib.suppress(OSError, subprocess.SubprocessError, tarfile.TarError):  # une preuve manquante ne change pas le verdict
+            if self.a["type"] == "local":
+                total = 0
+                for f, taille, _ in resultats.recents(self.source, os.stat(self.marque).st_mtime_ns):
+                    if not resultats.correspond(f, exprs):
+                        continue
+                    total += taille
+                    if n >= PREUVES or total > PREUVES_OCTETS:
+                        break
+                    with open(os.path.join(self.source, f), "rb") as lu:
+                        _deposer(lu, destination, f)
+                    n += 1
+                return n
+            with tempfile.TemporaryFile() as tampon:
+                self._distante(resultats.commande_preuves(self.marque, exprs, PREUVES, PREUVES_OCTETS), capture_output=False, stdout=tampon, stderr=subprocess.DEVNULL, timeout=600)
+                tampon.seek(0)
+                with tarfile.open(fileobj=tampon) as t:
+                    for m in t:
+                        if m.isfile() and chemins_surs([m.name]) and n < PREUVES:
+                            _deposer(t.extractfile(m), destination, m.name)
+                            n += 1
+        return n
 
     def preparer(self, ecrire):
         t = self.a["type"]

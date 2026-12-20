@@ -1,0 +1,212 @@
+<div dir="rtl">
+
+# وصف خط الأنابيب في ملف: `.saqrflow.toml`
+
+[English](pipeline-file.md) · [Français](pipeline-file.fr.md) · **العربية**
+
+يؤدي `.saqrflow.toml` دور Jenkinsfile: يصف خطوات خط الأنابيب، ويوجد في جذر المشروع، ويُراجَع مع الشيفرة. وهو **اختياري**: كل ما فيه يمكن ضبطه أيضًا من لسان **خط الأنابيب**.
+
+الصيغة هي TOML، وهي صيغة إعدادات بسيطة. تكتب المنطق في `commande` بلغة shell، ويُنفَّذ على الوكيل. أما الملف نفسه فلا ينفذ شيئًا على خادم SaqrFlow. أسماء المفاتيح بالفرنسية، وهي لغة الشيفرة، وتشرح الجداول أدناه كل مفتاح.
+
+## درس عملي: أول خط أنابيب مع اختبارات
+
+**1. أنشئ `.saqrflow.toml` في جذر المشروع.** مثال لمشروع Node.js يستخدم Vitest وPlaywright:
+
+</div>
+
+```toml
+image = "node:22"          # only used by a Docker agent
+
+[outils]
+node = "22"                # minimum version expected on the agent
+
+[[etapes]]
+type = "compiler"
+nom = "Dependencies"
+commande = "npm ci"
+
+[[etapes]]
+type = "tester"
+nom = "Unit tests"
+niveau = "unitaires"
+commande = "npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/unit.xml"
+rapports = "reports/unit.xml"
+tests_exiges = true
+
+[[etapes]]
+type = "tester"
+nom = "Browser journeys"
+niveau = "e2e"
+commande = '''
+npx playwright install chromium
+PLAYWRIGHT_JUNIT_OUTPUT_FILE=reports/e2e.xml npx playwright test --reporter=list,junit
+'''
+rapports = "reports/e2e.xml"
+preuves = "test-results/**"
+tests_exiges = true
+essais = 2
+delai_min = 20
+
+[[etapes]]
+type = "deployer"
+nom = "Deploy"
+commande = "./deploy.sh"
+environnements = ["production"]
+approbation = true
+```
+
+<div dir="rtl">
+
+**2. أضفه في commit** على الفرع الرئيسي للمشروع.
+
+**3. اعتمده.** في لسان **خط الأنابيب** يعرض SaqrFlow ما سيغيّره الملف. راجعه ثم اعتمد نسخة المستودع. لا يُنفَّذ شيء قبل أن يعتمده أحد المسؤولين.
+
+**4. شغّله** بالزر ▶. تعرض بطاقة **الاختبارات** في التنفيذ نتائج كل خطوة، ويفتح زر **عرض كل الاختبارات** القائمة الكاملة. وبعد الإخفاق تجد لقطات الشاشة والآثار في **أدلة الإخفاق**.
+
+**5. عدّله متى شئت.** بعد commit يغيّره، تبقى النسخة المعتمدة هي المستخدمة، ويطلب منك تنبيه مراجعة النسخة الجديدة.
+
+لديك خط أنابيب في SaqrFlow؟ زر **نسخ** أو **تنزيل** في لسان خط الأنابيب يكتب الملف لك. احفظه باسم `.saqrflow.toml`.
+
+## كل المفاتيح
+
+### في أعلى الملف
+
+| المفتاح | الدور |
+|---|---|
+| `image` | صورة Docker، لوكلاء Docker |
+| `artefacts` | الملفات المحفوظة بعد النجاح، تفصل بينها مسافات |
+| `[outils]` | أدنى الإصدارات المتوقعة على الوكيل، واحد في كل سطر: `java = "21"` |
+| `[[etapes]]` | خطوة؛ تُنفَّذ الخطوات بترتيب الملف |
+
+### في الخطوة
+
+| المفتاح | القيمة | الدور |
+|---|---|---|
+| `type` | `compiler` (بناء)، `tester` (اختبار)، `analyser` (تحليل)، `empaqueter` (تحزيم)، `deployer` (نشر)، `autre` (غير ذلك) | إلزامي |
+| `nom` | نص | إلزامي: اسم الخطوة |
+| `commande` | أمر shell؛ عدة أسطر بين `'''` | إلزامي. رمز خروج غير 0 يعني الإخفاق |
+| `dossier` | مسار نسبي | مكان تنفيذ الأمر؛ الجذر افتراضيًا |
+| `actif` | `false` | يُبقي الخطوة دون تنفيذها |
+| `environnements` | `["staging", "production"]` | لا تُنفَّذ إلا على هذه البيئات |
+| `parallele` | `true` | بالتزامن مع الخطوة السابقة |
+| `approbation` | `true` | تنتظر موافقة أحد المسؤولين |
+| `facultative` | `true` | يُبلَّغ عن إخفاقها دون إيقاف خط الأنابيب |
+| `toujours` | `true` | تُنفَّذ حتى بعد الإخفاق |
+| `essais` | من 1 إلى 5 | تعيد المحاولة إذا أخفق الأمر |
+| `delai_min` | من 1 إلى 1440 | المهلة القصوى بالدقائق |
+
+### للاختبارات
+
+| المفتاح | القيمة | الدور |
+|---|---|---|
+| `niveau` | `unitaires` (وحدات)، `integration` (تكامل)، `fonctionnels` (وظيفية)، `e2e` (من البداية إلى النهاية) | يفصل بين النتائج؛ فقط مع `type = "tester"` |
+| `rapports` | `"reports/*.xml"` | ملفات JUnit المطلوب قراءتها، انطلاقًا من `dossier`. من دونه يبحث SaqrFlow عن الأسماء المعتادة (`TEST-*.xml` و`*junit*.xml` والمجلدات `surefire-reports` و`failsafe-reports` و`test-results` و`test-reports`) |
+| `tests_exiges` | `true` | تخفق الخطوة إذا أخفق اختبار **أو لم يُنفَّذ أي اختبار**، حتى لو انتهى الأمر بنجاح |
+| `preuves` | `"test-results/**"` | ملفات تُحفظ إذا أخفقت الخطوة: لقطات شاشة وآثار ومقاطع فيديو |
+
+في `rapports` و`preuves` افصل بين المسارات بمسافات. الرمز `*` يحل محل جزء من الاسم، و`**` يعبر المجلدات.
+
+## الإيقاف أم الإبلاغ فقط
+
+| ما تريده | ما تكتبه |
+|---|---|
+| التوقف إذا أخفق الأمر | لا شيء، فهذا هو السلوك العادي |
+| التوقف أيضًا إذا أخفق اختبار بصمت أو لم يُنفَّذ أي اختبار | `tests_exiges = true` |
+| الإبلاغ عن الإخفاق والمتابعة | `facultative = true` |
+
+لا يعيد `essais` المحاولة إلا إذا أخفق الأمر نفسه، لا إذا رفض `tests_exiges` النتيجة.
+
+## أوامر جاهزة للنسخ
+
+| الأداة | `commande` | `rapports` |
+|---|---|---|
+| Maven، وحدات | `mvn -B test` | غير لازم |
+| Maven، وحدات وتكامل | `mvn -B verify` | غير لازم |
+| Gradle | `./gradlew test` | غير لازم |
+| pytest | `python -m pytest --junitxml=reports/pytest.xml` | `reports/pytest.xml` |
+| Vitest | `npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml` | `reports/vitest.xml` |
+| Playwright | `PLAYWRIGHT_JUNIT_OUTPUT_FILE=reports/e2e.xml npx playwright test --reporter=list,junit` | `reports/e2e.xml` |
+| Cypress | `npx cypress run --reporter junit --reporter-options "mochaFile=reports/cypress-[hash].xml"` | `reports/*.xml` |
+| Node.js | `mkdir -p reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reports/node.xml` | `reports/node.xml` |
+
+مع Maven لا ينفذ `verify` اختبارات التكامل إلا إذا كان المشروع قد ضبط إضافة Failsafe. وتصلح أي أداة أخرى تستطيع كتابة تقرير JUnit.
+
+## مثال: واجهة خلفية Java وواجهة أمامية في مستودع واحد
+
+</div>
+
+```toml
+[[etapes]]
+type = "tester"
+nom = "Backend"
+niveau = "integration"
+dossier = "backend"
+commande = "./mvnw -B verify"
+tests_exiges = true
+
+[[etapes]]
+type = "tester"
+nom = "Frontend"
+niveau = "unitaires"
+dossier = "frontend"
+commande = '''
+npm ci
+npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml
+'''
+rapports = "reports/vitest.xml"
+tests_exiges = true
+parallele = true
+```
+
+<div dir="rtl">
+
+## مثال: الإبلاغ دون إيقاف
+
+</div>
+
+```toml
+[[etapes]]
+type = "tester"
+nom = "Unit tests"
+niveau = "unitaires"
+commande = "python -m pytest --junitxml=reports/pytest.xml"
+rapports = "reports/pytest.xml"
+tests_exiges = true
+
+[[etapes]]
+type = "tester"
+nom = "Slow journeys"
+niveau = "e2e"
+commande = "./journeys.sh"
+facultative = true
+
+[[etapes]]
+type = "autre"
+nom = "Clean up"
+commande = "rm -rf tmp"
+toujours = true
+```
+
+<div dir="rtl">
+
+## المتغيرات المتاحة
+
+`SAQRFLOW_ENV` و`SAQRFLOW_CIBLE` (هدف النشر) و`SAQRFLOW_BRANCHE` و`SAQRFLOW_REVISION` و`SAQRFLOW_PROJET` و`SAQRFLOW_EXECUTION` (رقم التنفيذ)، إضافة إلى متغيرات البيئة المختارة وأسرارها. **لا تكتب سرًّا في هذا الملف أبدًا**: أضفه من لسان **البيئات**، ثم استخدم <code dir="ltr">$ITS_NAME</code> في الأمر.
+
+## ما الذي يُحفظ
+
+- السجلات وقائمة الاختبارات والملفات الناتجة والأدلة: لآخر عمليات التنفيذ في المشروع (50، الإعداد `pipelines.executions_gardees`).
+- عدد الاختبارات والإخفاقات لكل خطوة: سنة واحدة (الإعداد `pipelines.tests_jours`).
+- الأدلة: 200 ملف و100 ميغابايت على الأكثر لكل خطوة. الأسرار فيها **غير** محجوبة، لذلك لا يفتحها إلا مساهمو المشروع.
+
+## حل المشكلات
+
+| ما تراه | السبب |
+|---|---|
+| مفتاح غير معروف | خطأ في الكتابة، أو إصدار SaqrFlow أقدم من هذا المفتاح |
+| «لم يُنفَّذ أي اختبار» | لم تكتب الأداة تقريرًا، أو يشير `rapports` إلى مكان خاطئ. يبدأ المسار من `dossier` |
+| «ليس مسارًا نسبيًا لملف .xml» | لا تُقرأ إلا تقارير JUnit بصيغة `.xml` |
+| لا أدلة محفوظة مع Playwright | يُنشأ `test-results` بجوار `package.json`، وليس دائمًا بجوار ملف إعداداته |
+| لم يتغير خط الأنابيب بعد الـ commit | النسخة الجديدة تنتظر المراجعة في لسان خط الأنابيب |
+
+</div>

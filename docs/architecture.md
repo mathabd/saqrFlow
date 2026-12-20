@@ -35,6 +35,7 @@ flowchart LR
 | `saqrflow/agents.py` | local, SSH and Docker agents |
 | `saqrflow/pipelines.py`, `moteur.py` | pipelines, environments, secrets, queue, parallel steps, approvals |
 | `saqrflow/fichier.py` | the `.saqrflow.toml` file of a repository |
+| `saqrflow/resultats.py`, `bilans.py` | JUnit reports: finding, reading, attaching them to the step that wrote them |
 | `saqrflow/automatique.py` | runs on every commit or at a set time, project guide |
 | `saqrflow/demarrage.py` | running an application locally |
 | `saqrflow/suivi_github.py` | GitHub issues, read with the `gh` command |
@@ -46,6 +47,8 @@ flowchart LR
 **A run.** SaqrFlow checks the rights, copies the branch, sends it to the agent, then plays each active step with the environment's variables and secrets, under a time limit. The log is written as it comes, secrets masked. Artifacts are brought back, then the copy and the container are removed.
 
 **Parallel steps.** Steps marked "at the same time as the previous one" form a wave of up to six, in the same folder. Their logs follow one another instead of mixing.
+
+**Tests.** Reports are read after each wave, so two steps may write the same file. A report goes to the step that declares it (`rapports`), otherwise to the test step with the closest folder; if several simultaneous steps could have written it, it only counts in the total. The full list is in `executions/<n>.tests.json.gz`; the summary per step is in the `bilans_tests` table, kept longer than runs.
 
 **Approval.** The step waits up to 12 hours for an owner, and gives its slot back meanwhile.
 

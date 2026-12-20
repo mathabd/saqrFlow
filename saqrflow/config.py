@@ -26,6 +26,7 @@ DEFAUTS = {
         "agent_defaut": "local",
         "delai_etape_min": 60,       # durée maximale d'une étape
         "executions_gardees": 50,    # exécutions gardées par projet (journaux et artefacts)
+        "tests_jours": 365,          # durée de l'historique des tests, gardé après l'effacement des exécutions
         "paralleles": 2,             # exécutions simultanées sur l'hôte
         "local_pour_tous": False,    # l'agent local exécute sur l'hôte : réservé aux administrateurs sauf si vrai
     },
@@ -110,6 +111,7 @@ github_minutes = 10    # reprise des tickets GitHub dans les tâches
 agent_defaut = "local"
 delai_etape_min = 60
 executions_gardees = 50
+tests_jours = 365      # historique des tests
 paralleles = 2
 local_pour_tous = false # true : les membres peuvent aussi utiliser l'agent local
 
